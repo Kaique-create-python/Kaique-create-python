@@ -3,7 +3,9 @@
   python LOBBY.py chave      -> confere se a chave aceita publicar neste lugar (não muda nada no jogo)
   python LOBBY.py instalar   -> baixa o lobby.rbxl fixado abaixo, confere o SHA-256 e publica
 
-A chave é pedida na hora (não aparece na tela e não é guardada). Também dá para usar a variável ROBLOX_API_KEY.
+A chave é pedida na hora (não aparece na tela). Se a colagem falhar, salve a chave num arquivo chave.txt na mesma
+pasta. O comando chave pergunta ao Roblox o que a chave pode fazer e diz o que arrumar; se der certo, pode guardar
+a chave no celular (~/.lobby_chave) para o instalar.
 Atenção: publicar troca o que estiver no lugar agora (o CyberOutlaw) pelo lobby.
 """
 import getpass
@@ -23,58 +25,164 @@ ARQUIVO = f"https://raw.githubusercontent.com/Kaique-create-python/Kaique-create
 PUBLICAR = f"https://apis.roblox.com/universes/v1/{UNIVERSE_ID}/places/{PLACE_ID}/versions?versionType=Published"
 
 _COLAGEM = re.compile(r"\x1b?\[20[01]~")
-_ROTULO = re.compile(r"^(x-api-key|api[ _-]?key|chave)\s*[:=]\s*", re.IGNORECASE)
+_ROTULO = re.compile(r"^\s*(?:(?:x-api-key|api[ _-]?key|chave)\s*[:=]\s*|bearer\s+)", re.IGNORECASE)
+_PERMITIDOS = re.compile(r"[A-Za-z0-9+/=._-]")
+GUARDADA = os.path.join(os.path.expanduser("~"), ".lobby_chave")
+INSPECIONAR = "https://apis.roblox.com/api-keys/v1/introspect"
 
 
 def limpar_chave(bruta):
-    """Tira marcadores de colagem do Termux, espaços, quebras de linha, aspas e um rótulo colado junto."""
-    texto = _COLAGEM.sub("", bruta or "")
-    texto = "".join(c for c in texto if c.isascii() and c.isprintable() and not c.isspace())
-    texto = _ROTULO.sub("", texto)
+    """Devolve (chave, avisos). Tira marcadores de colagem do Termux, espaços, quebras de linha, aspas,
+    rótulos colados junto ("x-api-key:", "Bearer") e a chave colada duas vezes seguidas."""
+    avisos = []
+    texto = bruta or ""
+    if _COLAGEM.search(texto):
+        texto = _COLAGEM.sub("", texto)
+        avisos.append("tirei os marcadores de colagem do Termux ([200~ e [201~)")
+    while True:
+        rotulo = _ROTULO.match(texto)
+        if not rotulo:
+            break
+        texto = texto[rotulo.end():]
+        avisos.append("tirei um rótulo colado antes da chave")
+    sem_espaco = "".join(c for c in texto if c.isascii() and c.isprintable() and not c.isspace())
+    if len(sem_espaco) != len(texto.strip()):
+        avisos.append("tirei espaços, quebras de linha ou caracteres invisíveis")
+    texto = sem_espaco
     while len(texto) >= 2 and texto[0] == texto[-1] and texto[0] in "'\"`":
         texto = texto[1:-1]
-    return texto
+        avisos.append("tirei as aspas em volta da chave")
+    metade = len(texto) // 2
+    if len(texto) % 2 == 0 and metade >= 20 and texto[:metade] == texto[metade:]:
+        texto = texto[:metade]
+        avisos.append("a chave estava colada duas vezes seguidas; usei uma só")
+    estranhos = sorted({c for c in texto if not _PERMITIDOS.fullmatch(c)})
+    if estranhos:
+        avisos.append("a chave tem caracteres que chaves do Roblox não têm: " + " ".join(estranhos)
+                      + " (confira se não colou texto a mais)")
+    return texto, avisos
 
 
-def pedir_chave():
-    chave = limpar_chave(os.environ.get("ROBLOX_API_KEY") or getpass.getpass("Cole a chave Open Cloud (não aparece): "))
+def resumo(chave):
+    return f"{len(chave)} caracteres, começa com {chave[:4]}… e termina com …{chave[-4:]}"
+
+
+def pedir_chave(perguntar_guardada=True):
+    bruta = os.environ.get("ROBLOX_API_KEY")
+    if not bruta and perguntar_guardada and os.path.exists(GUARDADA):
+        with open(GUARDADA, encoding="utf-8") as f:
+            bruta = f.read()
+        print("Usando a chave guardada neste celular (apague com: rm ~/.lobby_chave).")
+    if not bruta:
+        arquivo = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chave.txt")
+        if os.path.exists(arquivo):
+            with open(arquivo, encoding="utf-8") as f:
+                bruta = f.read()
+            print("Lendo a chave do arquivo chave.txt.")
+        else:
+            bruta = getpass.getpass("Cole a chave Open Cloud e aperte Enter (ela não aparece): ")
+    chave, avisos = limpar_chave(bruta)
+    for aviso in avisos:
+        print(" -", aviso)
     if len(chave) < 20:
-        sys.exit("A chave parece vazia ou cortada. Copie de novo em create.roblox.com > Open Cloud > API Keys.")
-    print(f"Chave com {len(chave)} caracteres, começa com {chave[:4]}… e termina com …{chave[-4:]}")
+        sys.exit("A chave parece vazia ou cortada. Copie de novo em create.roblox.com > Open Cloud > API Keys "
+                 "(botão Copy Key) e cole de uma vez só.")
+    print("Chave:", resumo(chave))
     return chave
 
 
-def enviar(chave, corpo):
-    pedido = urllib.request.Request(PUBLICAR, data=corpo, method="POST",
-                                    headers={"x-api-key": chave, "Content-Type": "application/octet-stream"})
+def pedido(url, chave, corpo, tipo):
+    cabecalhos = {"Content-Type": tipo}
+    if chave is not None:
+        cabecalhos["x-api-key"] = chave
+    req = urllib.request.Request(url, data=corpo, method="POST", headers=cabecalhos)
     try:
-        with urllib.request.urlopen(pedido, timeout=180) as resposta:
+        with urllib.request.urlopen(req, timeout=180) as resposta:
             return resposta.status, resposta.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as erro:
         return erro.code, erro.read().decode("utf-8", "replace")
+    except urllib.error.URLError as erro:
+        sys.exit(f"Sem conexão com o Roblox ({erro.reason}). Confira a internet e tente de novo.")
+
+
+def enviar(chave, corpo):
+    return pedido(PUBLICAR, chave, corpo, "application/octet-stream")
+
+
+def inspecionar(chave):
+    """Pergunta ao Roblox o que a chave pode fazer (não muda nada). Devolve True se ela pode publicar aqui."""
+    codigo, texto = pedido(INSPECIONAR, None, json.dumps({"apiKey": chave}).encode(), "application/json")
+    try:
+        dados = json.loads(texto)
+    except ValueError:
+        dados = {}
+    if codigo != 200:
+        mensagem = dados.get("message") or texto[:200]
+        print(f"O Roblox não reconheceu a chave ({codigo}: {mensagem}).")
+        if "format" in str(mensagem).lower():
+            print("A chave chegou incompleta ou com letras trocadas. No site, use o botão Copy Key e cole de uma vez.\n"
+                  "Se o Termux cortar a colagem, salve a chave num arquivo chave.txt na mesma pasta do LOBBY.py.")
+        else:
+            print("Essa chave não existe mais (foi apagada ou gerada de novo). Gere uma nova e copie de novo.")
+        return False
+    print("O Roblox reconhece a chave:", dados.get("name") or "(sem nome)")
+    pode = True
+    if dados.get("enabled") is False:
+        print(" ✗ A chave está DESATIVADA. No site, abra a chave e ative (Enable).")
+        pode = False
+    if dados.get("expired") is True:
+        print(" ✗ A chave EXPIROU. Edite a chave e troque a data de validade (ou deixe sem validade).")
+        pode = False
+    escopos = dados.get("scopes") or []
+    publica = False
+    for escopo in escopos:
+        nome = str(escopo.get("name", ""))
+        operacoes = [str(o) for o in escopo.get("operations", [])]
+        alvos = [str(a) for a in (escopo.get("targetParts") or escopo.get("universeIds") or [])]
+        print(f"   permissão: {nome} {', '.join(operacoes)} {('em ' + ', '.join(alvos)) if alvos else ''}")
+        if "place" in nome.lower() and any("write" in o.lower() for o in operacoes):
+            if not alvos or "*" in alvos or str(UNIVERSE_ID) in alvos:
+                publica = True
+    if escopos and not publica:
+        print(f" ✗ A chave não tem a permissão de publicar neste jogo. Edite a chave > Add API System > "
+              f"universe-places > Write, e escolha o experience {UNIVERSE_ID}.")
+        pode = False
+    return pode
 
 
 def explicar(codigo, texto):
-    dicas = {
-        401: "O Roblox não aceitou a chave (401). Confira se copiou a chave inteira e se ela não expirou.",
-        403: ("A chave não tem permissão para este lugar (403). Na chave, adicione a API 'universe-places' com a "
-              f"permissão Write e o experience {UNIVERSE_ID}, e confira em Security se o IP 0.0.0.0/0 está liberado."),
-        404: "O lugar não foi encontrado (404). Confira se a chave é da conta dona do jogo.",
-        409: "O Roblox está processando outra publicação (409). Espere um minuto e rode de novo.",
-        429: "Muitos pedidos seguidos (429). Espere um minuto e rode de novo.",
-    }
-    print(dicas.get(codigo, f"O Roblox respondeu {codigo}."))
-    if texto:
-        print("Resposta:", texto[:300])
+    try:
+        mensagem = json.dumps(json.loads(texto), ensure_ascii=False)[:300]
+    except ValueError:
+        mensagem = texto[:300]
+    baixo = mensagem.lower()
+    if codigo == 401:
+        print("O Roblox recusou a chave (401): ela está errada, apagada ou foi gerada de novo depois de copiada.")
+    elif codigo == 403 and ("ip" in baixo or "cidr" in baixo):
+        print("O Roblox bloqueou pelo IP (403). Edite a chave > Security > Accepted IP Addresses e adicione 0.0.0.0/0.")
+    elif codigo == 403:
+        print(f"A chave não pode publicar neste lugar (403). Edite a chave > Add API System > universe-places > Write "
+              f"e escolha o experience {UNIVERSE_ID}. Confira também em Security se o IP 0.0.0.0/0 está liberado.")
+    elif codigo == 404:
+        print("Lugar não encontrado (404). A chave precisa ser da conta (ou grupo) dona do jogo.")
+    elif codigo in (409, 429):
+        print(f"O Roblox pediu para esperar ({codigo}). Espere um minuto e rode de novo.")
+    else:
+        print(f"O Roblox respondeu {codigo}.")
+    print("Resposta:", mensagem)
 
 
 def chave_cmd():
-    chave = pedir_chave()
+    chave = pedir_chave(perguntar_guardada=False)
+    inspecionar(chave)
     codigo, texto = enviar(chave, b"")
-    if codigo == 400:
-        print("Chave OK: o Roblox aceitou a chave para este lugar (o teste mandou um arquivo vazio, nada mudou).")
-    elif codigo == 200:
-        print("Chave OK.")
+    if codigo in (200, 400):
+        print("✓ Chave OK: o Roblox aceitou a chave para publicar neste lugar (o teste não mudou nada).")
+        if input("Guardar a chave neste celular para o 'instalar' não pedir de novo? (s/n) ").strip().lower().startswith("s"):
+            with open(GUARDADA, "w", encoding="utf-8") as f:
+                f.write(chave)
+            os.chmod(GUARDADA, 0o600)
+            print("Guardada em ~/.lobby_chave (só você lê).")
     else:
         explicar(codigo, texto)
         sys.exit(1)
@@ -98,6 +206,9 @@ def instalar_cmd():
         print(f"Publicado! Versão {versao}. Entre no jogo; para ver erros do servidor digite /console no chat.")
     else:
         explicar(codigo, texto)
+        if codigo in (401, 403):
+            print("\nConferindo a chave com o Roblox…")
+            inspecionar(chave)
         sys.exit(1)
 
 
