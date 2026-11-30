@@ -1,0 +1,283 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800;900&display=block" rel="stylesheet">
+<style>
+html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+#tela { position: relative; overflow: hidden; }
+.n { position: absolute; box-sizing: border-box; }
+.txt { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; white-space: pre; }
+.txt .w { position: relative; display: inline-block; }
+.txt .f { position: absolute; left: 0; top: 0; }
+.img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-repeat: no-repeat; background-position: center; }
+.mundo { position: absolute; inset: 0; background:
+  radial-gradient(ellipse at 50% 108%, rgba(255,214,150,.55) 0, rgba(255,214,150,0) 45%),
+  linear-gradient(#1d2347 0%, #3b3a6e 34%, #c46d6a 58%, #f2b179 64%, #3b4636 64.4%, #2f3a2c 100%); }
+.mundo::after { content: ''; position: absolute; left: 0; right: 0; top: 64%; bottom: 0;
+  background: repeating-linear-gradient(90deg, rgba(255,255,255,.04) 0 2px, transparent 2px 60px); }
+.escuro { position: absolute; inset: 0; background: rgba(6, 10, 20, .42); backdrop-filter: blur(3px); }
+</style>
+<script type="importmap">{ "imports": { "three": "./node_modules/three/build/three.module.js" } }</script>
+</head><body><div id="tela"></div>
+<script type="module">
+import * as THREE from 'three';
+const nome = new URLSearchParams(location.search).get('cena');
+const cena = await (await fetch(`cenas/${nome}.json`)).json();
+for (const w of [600, 700, 800, 900]) await document.fonts.load(`${w} 24px Montserrat`);
+await document.fonts.ready;
+
+const HUD = new Set(['BarraHaut', 'MenuGauche', 'HudArgent']);
+// O serde do Lune grava tabela vazia como objeto: volta tudo para listas.
+const lista = x => (Array.isArray(x) ? x : Object.values(x || {}));
+(function normalizar(n) {
+  n.children = lista(n.children); n.strokes = lista(n.strokes);
+  if (n.viewport) n.viewport.parts = lista(n.viewport.parts);
+  n.children.forEach(normalizar);
+})(cena.root);
+const tela = document.getElementById('tela');
+tela.style.width = cena.w + 'px'; tela.style.height = cena.h + 'px';
+tela.insertAdjacentHTML('beforeend', '<div class="mundo"></div>');
+const ctx = document.createElement('canvas').getContext('2d');
+const rgba = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const fam = f => (f[0] === 'GothamSSm' ? 'Montserrat' : f[0] === 'BuilderSans' ? 'Montserrat' : f[0]);
+const peso = f => (f[0] === 'GothamSSm' ? 900 : f[1]);
+const limpo = s => s.replace(/<[^>]+>/g, '');
+function larguraTexto(t, ts) {
+  ctx.font = `${peso(t.font)} ${ts / 1.215}px ${fam(t.font)}`;
+  return ctx.measureText(t.rich ? limpo(t.value) : t.value).width;
+}
+// Junta as chaves de cor e transparência de um UIGradient em paradas CSS.
+function interp(seq, t, cor) {
+  if (seq.length === 1) return seq[0][1];
+  for (let i = 0; i < seq.length - 1; i++) {
+    const [t0, v0] = seq[i], [t1, v1] = seq[i + 1];
+    if (t >= t0 && t <= t1) {
+      const k = t1 > t0 ? (t - t0) / (t1 - t0) : 0;
+      return cor ? v0.map((x, j) => x + (v1[j] - x) * k) : v0 + (v1 - v0) * k;
+    }
+  }
+  return seq[seq.length - 1][1];
+}
+function gradiente(g, base, alfa) {
+  const tempos = [...new Set([...g.color.map(k => k[0]), ...g.transp.map(k => k[0])])].sort((a, b) => a - b);
+  const paradas = tempos.map(t => {
+    const c = interp(g.color, t, true).map((x, i) => Math.round(x * base[i] / 255));
+    const a = (1 - interp(g.transp, t, false)) * alfa;
+    return `${rgba(c, a.toFixed(3))} ${(t * 100).toFixed(2)}%`;
+  });
+  return `linear-gradient(${g.rot + 90}deg, ${paradas.join(', ')})`;
+}
+function mascara(g) {
+  const paradas = g.transp.map(k => `rgba(0,0,0,${(1 - k[1]).toFixed(3)}) ${(k[0] * 100).toFixed(2)}%`);
+  return `linear-gradient(${g.rot + 90}deg, ${paradas.join(', ')})`;
+}
+function richHTML(s) {
+  return s.replace(/&/g, '&amp;').replace(/<font color="(#[0-9A-Fa-f]{6})">/g, '§$1§').replace(/<\/font>/g, '§/§')
+    .replace(/</g, '&lt;').replace(/§(#[0-9A-Fa-f]{6})§/g, '<span style="color:$1">').replace(/§\/§/g, '</span>');
+}
+// Largura automática (AutomaticSize X): textos medidos; molduras somam os filhos da lista + padding.
+function medir(n) {
+  n.children.forEach(medir);
+  if (n.text && n.autoX) {
+    const sw = (n.strokes.find(s => s.mode === 'Contextual')?.thickness || 0);
+    n.autoW = larguraTexto(n.text, n.text.size) + sw * 2 + 2;
+  } else if (n.autoX) {
+    const vis = n.children.filter(c => c.visible);
+    const larg = c => Math.max(c.size[1], c.autoW || 0);
+    let soma = 0;
+    if (n.layout && n.layout.kind === 'list' && n.layout.dir === 'Horizontal') {
+      soma = vis.reduce((a, c) => a + larg(c), 0) + Math.max(0, vis.length - 1) * n.layout.pad[1];
+    } else soma = Math.max(0, ...vis.map(larg));
+    const p = n.padding || [0, 0, 0, 0, 0, 0, 0, 0];
+    n.autoW = soma + p[1] + p[3];
+  }
+}
+const vitrines = [];
+function desenhar(n, pai, pw, ph, ret) {
+  if (!n.visible) return;
+  if (cena.janela && HUD.has(n.name)) return;
+  let w = n.size[0] * pw + n.size[1], h = n.size[2] * ph + n.size[3];
+  if (n.autoX) w = Math.max(w, n.autoW || 0);
+  let x, y;
+  if (ret) { x = ret.x; y = ret.y; if (ret.w !== undefined) { w = ret.w; h = ret.h; } }
+  else { x = n.pos[0] * pw + n.pos[1] - n.anchor[0] * w; y = n.pos[2] * ph + n.pos[3] - n.anchor[1] * h; }
+  if (cena.janela && (n.name === 'Fenetre' || n.name === 'Recompense') && !pai.querySelector(':scope > .escuro')) {
+    pai.insertAdjacentHTML('beforeend', '<div class="escuro"></div>');
+  }
+  const el = document.createElement('div');
+  el.className = 'n';
+  Object.assign(el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', zIndex: n.z });
+  const raio = n.corner ? n.corner[0] * Math.min(w, h) + n.corner[1] : 0;
+  if (raio) el.style.borderRadius = raio + 'px';
+  const tr = [];
+  if (n.rot) tr.push(`rotate(${n.rot}deg)`);
+  if (n.scale !== undefined && n.scale !== 1) tr.push(`scale(${n.scale})`);
+  if (tr.length) {
+    el.style.transform = tr.join(' ');
+    el.style.transformOrigin = n.rot ? 'center' : `${n.anchor[0] * 100}% ${n.anchor[1] * 100}%`;
+  }
+  const imagem = n.image, texto = n.text;
+  if (n.bgT < 1) {
+    if (n.gradient && !imagem && !texto) el.style.backgroundImage = gradiente(n.gradient, n.bg, 1 - n.bgT);
+    else el.style.backgroundColor = rgba(n.bg, 1 - n.bgT);
+  }
+  if (n.clip) el.style.overflow = 'hidden';
+  if (n.group) el.style.opacity = 1 - n.group.transp;
+  const bordas = n.strokes.filter(s => !(texto && s.mode === 'Contextual'));
+  if (bordas.length) el.style.boxShadow = bordas.slice().reverse().map(s => `0 0 0 ${s.thickness}px ${rgba(s.color, 1 - s.transp)}`).join(', ');
+  if (imagem && imagem.id) {
+    const im = document.createElement('div');
+    im.className = 'img';
+    const url = `img/${imagem.id}.png`;
+    const branco = imagem.color.every(v => v === 255);
+    if (branco) im.style.backgroundImage = `url(${url})`;
+    else {
+      im.style.backgroundColor = rgba(imagem.color);
+      im.style.webkitMaskImage = `url(${url})`;
+      im.style.webkitMaskRepeat = imagem.scale === 'Tile' ? 'repeat' : 'no-repeat';
+      im.style.webkitMaskPosition = 'center';
+    }
+    let tam = '100% 100%';
+    if (imagem.scale === 'Fit') tam = 'contain';
+    else if (imagem.scale === 'Tile') { tam = `${imagem.tile[1]}px ${imagem.tile[3]}px`; im.style.backgroundRepeat = 'repeat'; im.style.backgroundPosition = '0 0'; }
+    im.style.backgroundSize = tam;
+    if (!branco) im.style.webkitMaskSize = tam;
+    im.style.opacity = 1 - imagem.transp;
+    if (raio) im.style.borderRadius = raio + 'px';
+    if (n.gradient) {
+      const camadas = [mascara(n.gradient)];
+      if (!branco) camadas.push(`url(${url})`);
+      im.style.webkitMaskImage = camadas.join(', ');
+      im.style.webkitMaskSize = branco ? '100% 100%' : `100% 100%, ${tam}`;
+      im.style.webkitMaskRepeat = branco ? 'no-repeat' : `no-repeat, ${imagem.scale === 'Tile' ? 'repeat' : 'no-repeat'}`;
+      if (!branco) im.style.webkitMaskComposite = 'source-in';
+    }
+    el.appendChild(im);
+  }
+  if (texto && texto.value) {
+    const traco = n.strokes.find(s => s.mode === 'Contextual');
+    let ts = texto.size;
+    if (texto.scaled) {
+      const max = n.textMax || 100, min = n.textMin || 1;
+      const larg1 = larguraTexto(texto, 1) || 1;
+      ts = Math.max(min, Math.min(max, h, (w - (traco ? traco.thickness * 2 : 0)) / larg1));
+    }
+    const caixa = document.createElement('div');
+    caixa.className = 'txt';
+    caixa.style.justifyContent = { Left: 'flex-start', Center: 'center', Right: 'flex-end' }[texto.alignX] || 'center';
+    caixa.style.alignItems = { Top: 'flex-start', Center: 'center', Bottom: 'flex-end' }[texto.alignY] || 'center';
+    const fonte = `font-family:${fam(texto.font)};font-weight:${peso(texto.font)};font-size:${ts / 1.215}px;line-height:${ts}px;`;
+    const corpo = texto.rich ? richHTML(texto.value) : texto.value.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const t = traco ? traco.thickness : 0;
+    const corTraco = traco ? rgba(traco.color, 1 - traco.transp) : 'transparent';
+    const preenchimento = n.gradient
+      ? `background:${gradiente(n.gradient, texto.color, 1)};-webkit-background-clip:text;background-clip:text;color:transparent;`
+      : `color:${rgba(texto.color)};`;
+    caixa.innerHTML = `<span class="w" style="${fonte}">` +
+      `<span style="color:${corTraco};-webkit-text-stroke:${t * 2}px ${corTraco};">${corpo.replace(/style="color:#[0-9A-Fa-f]{6}"/g, '')}</span>` +
+      `<span class="f" style="${preenchimento}">${corpo}</span></span>`;
+    caixa.style.opacity = 1 - texto.transp;
+    el.appendChild(caixa);
+  }
+  if (n.viewport) {
+    const tela3d = document.createElement('canvas');
+    tela3d.width = Math.round(w * 2); tela3d.height = Math.round(h * 2);
+    Object.assign(tela3d.style, { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' });
+    el.appendChild(tela3d);
+    vitrines.push({ canvas: tela3d, data: n.viewport, w, h });
+  }
+  pai.appendChild(el);
+  // Filhos: área útil (padding) e layouts.
+  let alvo = el, cw = w, ch = h;
+  if (n.padding) {
+    const p = n.padding;
+    const pl = p[0] * w + p[1], pr = p[2] * w + p[3], pt = p[4] * h + p[5], pb = p[6] * h + p[7];
+    alvo = document.createElement('div');
+    alvo.className = 'n';
+    Object.assign(alvo.style, { left: pl + 'px', top: pt + 'px', width: (w - pl - pr) + 'px', height: (h - pt - pb) + 'px' });
+    el.appendChild(alvo);
+    cw = w - pl - pr; ch = h - pt - pb;
+  }
+  const filhos = n.children.filter(c => c.visible);
+  if (n.layout) {
+    const ordem = filhos.slice().sort((a, b) => a.order - b.order);
+    if (n.layout.kind === 'grid') {
+      const cx = n.layout.cell[0] * cw + n.layout.cell[1], cy = n.layout.cell[2] * ch + n.layout.cell[3];
+      const gx = n.layout.gap[0] * cw + n.layout.gap[1], gy = n.layout.gap[2] * ch + n.layout.gap[3];
+      const porLinha = Math.max(1, Math.floor((cw + gx) / (cx + gx)));
+      ordem.forEach((c, i) => desenhar(c, alvo, cw, ch, { x: (i % porLinha) * (cx + gx), y: Math.floor(i / porLinha) * (cy + gy), w: cx, h: cy }));
+    } else {
+      const gap = n.layout.pad[0] * (n.layout.dir === 'Horizontal' ? cw : ch) + n.layout.pad[1];
+      const tamanho = c => {
+        let a = c.size[0] * cw + c.size[1], b = c.size[2] * ch + c.size[3];
+        if (c.autoX) a = Math.max(a, c.autoW || 0);
+        return [a, b];
+      };
+      const total = ordem.reduce((s, c) => s + tamanho(c)[n.layout.dir === 'Horizontal' ? 0 : 1], 0) + gap * Math.max(0, ordem.length - 1);
+      let cursor = 0;
+      if (n.layout.dir === 'Horizontal') cursor = n.layout.h === 'Center' ? (cw - total) / 2 : n.layout.h === 'Right' ? cw - total : 0;
+      else cursor = n.layout.v === 'Center' ? (ch - total) / 2 : n.layout.v === 'Bottom' ? ch - total : 0;
+      for (const c of ordem) {
+        const [a, b] = tamanho(c);
+        if (n.layout.dir === 'Horizontal') {
+          const yy = n.layout.v === 'Center' ? (ch - b) / 2 : n.layout.v === 'Bottom' ? ch - b : 0;
+          desenhar(c, alvo, cw, ch, { x: cursor, y: yy, w: a, h: b });
+          cursor += a + gap;
+        } else {
+          const xx = n.layout.h === 'Center' ? (cw - a) / 2 : n.layout.h === 'Right' ? cw - a : 0;
+          desenhar(c, alvo, cw, ch, { x: xx, y: cursor, w: a, h: b });
+          cursor += b + gap;
+        }
+      }
+    }
+  } else filhos.forEach(c => desenhar(c, alvo, cw, ch, null));
+}
+medir(cena.root);
+cena.root.children.forEach(c => desenhar(c, tela, cena.w, cena.h, null));
+
+// Vitrines 3D: as mesmas peças e câmera do ViewportFrame, num WebGL só, copiadas para cada canvas.
+if (vitrines.length) {
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+  const col = c => new THREE.Color(c[0] / 255, c[1] / 255, c[2] / 255);
+  vitrines.forEach((v, indice) => {
+    const d = v.data;
+    renderer.setSize(v.canvas.width, v.canvas.height, false);
+    const cena3d = new THREE.Scene();
+    cena3d.add(new THREE.AmbientLight(col(d.ambient), 1.35));
+    const luz = new THREE.DirectionalLight(col(d.light), 2.2);
+    luz.position.set(-d.dir[0], -d.dir[1], -d.dir[2]);
+    cena3d.add(luz);
+    const luz2 = new THREE.DirectionalLight(0xffffff, 0.6);
+    luz2.position.set(1, 0.5, 1);
+    cena3d.add(luz2);
+    d.parts.forEach((p, i) => {
+      let geo;
+      if (p.shape === 'Cylinder') { geo = new THREE.CylinderGeometry(p.size[1] / 2, p.size[1] / 2, p.size[0], 28); geo.rotateZ(-Math.PI / 2); }
+      else if (p.shape === 'Ball') geo = new THREE.SphereGeometry(p.size[0] / 2, 24, 16);
+      else geo = new THREE.BoxGeometry(p.size[0], p.size[1], p.size[2]);
+      let cor = col(p.color);
+      if (p.prisma) cor = new THREE.Color().setHSL((i * 0.17 + indice * 0.05) % 1, 0.9, 0.62);
+      let mat;
+      if (p.material === 'Neon') mat = new THREE.MeshBasicMaterial({ color: cor.clone().multiplyScalar(1.15) });
+      else if (p.material === 'Glass') mat = new THREE.MeshStandardMaterial({ color: cor, roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.78 });
+      else if (p.material === 'Metal') mat = new THREE.MeshStandardMaterial({ color: cor, roughness: 0.32, metalness: 0.35 });
+      else mat = new THREE.MeshStandardMaterial({ color: cor, roughness: 0.7, metalness: 0 });
+      const mesh = new THREE.Mesh(geo, mat);
+      const c = p.cf;
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.set(c[3], c[4], c[5], c[0], c[6], c[7], c[8], c[1], c[9], c[10], c[11], c[2], 0, 0, 0, 1);
+      cena3d.add(mesh);
+    });
+    const cam = d.camera;
+    const camera = new THREE.PerspectiveCamera(cam ? cam.fov : 70, v.w / v.h, 0.05, 200);
+    if (cam) {
+      const c = cam.cf;
+      camera.position.set(c[0], c[1], c[2]);
+      camera.lookAt(c[0] - c[5], c[1] - c[8], c[2] - c[11]);
+    }
+    renderer.render(cena3d, camera);
+    v.canvas.getContext('2d').drawImage(renderer.domElement, 0, 0);
+  });
+}
+await new Promise(r => setTimeout(r, 150));
+window.__pronto = true;
+</script></body></html>
