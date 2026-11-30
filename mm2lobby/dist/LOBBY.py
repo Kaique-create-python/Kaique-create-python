@@ -20,8 +20,8 @@ import urllib.request
 
 UNIVERSE_ID = 10774214423
 PLACE_ID = 122033314086516
-COMMIT = "205e0c2d78d8bc4c21f9d4011b22410a4a0acffa"
-SHA256 = "1e0f817b1e672d2b340e35c48d3c290bbfa57d5c67026c8acdc4d45f60173b01"
+COMMIT = "86edd81e261886e5ac17ffe71c586e05c8250bc8"
+SHA256 = "6c00ce227bc8bbd2db50521bcafb15b2f37d631f84efd0780efebd0c31adc7a1"
 ARQUIVO = f"https://raw.githubusercontent.com/Kaique-create-python/Kaique-create-python/{COMMIT}/mm2lobby/dist/lobby.rbxl"
 PUBLICAR = f"https://apis.roblox.com/universes/v1/{UNIVERSE_ID}/places/{PLACE_ID}/versions?versionType=Published"
 
