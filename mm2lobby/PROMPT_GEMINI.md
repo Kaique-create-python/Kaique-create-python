@@ -1,6 +1,9 @@
 # Continuação do lobby (para a Gemini)
 
-Você recebe `lobby.rbxl`: o seu mapa do lobby com todos os sistemas do lobby já em Luau. Continue a partir dele e publique com o seu instalador. Não renomeie pastas, scripts, tags `MM2_*` nem as peças citadas abaixo: o código procura por esses nomes.
+Você recebe `lobby.rbxl`: o seu mapa do lobby com todos os sistemas do lobby já em Luau. Faça tudo abaixo direto nesse arquivo e, no final, publique com o seu instalador no Place 122033314086516.
+
+- **Não recrie o lugar do zero:** acrescente ao arquivo e mantenha todos os scripts que já estão nele.
+- Não renomeie pastas, scripts, tags `MM2_*` nem as peças citadas abaixo: o código procura por esses nomes.
 
 ## O que já está no arquivo
 
@@ -22,9 +25,9 @@ Você recebe `lobby.rbxl`: o seu mapa do lobby com todos os sistemas do lobby j�
 
 ## O que falta fazer
 
-1. **Rodar e corrigir.** Em Game Settings > Security, ligue "Enable Studio Access to API Services" (só no lugar de teste). Dê Play com 2 jogadores (Test > Clients and Servers).
-   - O Output deve mostrar `[Lobby] serviços prontos`.
-   - Corrija todo erro ou `warn` que começar com `[Lobby]`.
+1. **Revisar o código.** Leia os scripts e corrija qualquer erro que encontrar (o servidor nunca rodou no Roblox).
+   - Se você puder rodar o jogo, o Output deve mostrar `[Lobby] serviços prontos`. Corrija todo erro ou `warn` que começar com `[Lobby]`.
+   - Se não puder, publique mesmo assim: o dono testa no celular, onde digitar `/console` no chat abre o Developer Console com os erros do servidor (aba Server).
 
 2. **Passagem secreta** (hoje aparece `[Lobby] passagem secreta não encontrada no mapa`). Monte com estes nomes exatos:
    - **Estante:** em `Workspace.Lobby.SecretDetectiveRoom`, junte num Model `EstanteSecreta` as peças da estante do porão (`BookcaseBack`, `BookcaseUpright`, `Book_*`, perto de x -31, z -78 a -64).
@@ -54,7 +57,7 @@ Você recebe `lobby.rbxl`: o seu mapa do lobby com todos os sistemas do lobby j�
 
 5. **Interface.** Não use imagens geradas por IA. A interface já está pronta no estilo de bloquinhos. Se mudar algo, mexa em `Telas`.
 
-## Teste antes de publicar
+## Teste depois de publicar (o dono faz no celular)
 
 - [ ] Entrar dá 500 moedas no HUD.
 - [ ] "Ver baú" abre a loja.
