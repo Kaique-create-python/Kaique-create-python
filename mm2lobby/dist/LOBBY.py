@@ -167,6 +167,8 @@ def explicar(codigo, texto):
         print("Lugar não encontrado (404). A chave precisa ser da conta (ou grupo) dona do jogo.")
     elif codigo in (409, 429):
         print(f"O Roblox pediu para esperar ({codigo}). Espere um minuto e rode de novo.")
+    elif codigo >= 500:
+        print(f"O servidor do Roblox falhou ({codigo}). Não é a chave: espere um pouco e rode de novo.")
     else:
         print(f"O Roblox respondeu {codigo}.")
     print("Resposta:", mensagem)
@@ -174,18 +176,15 @@ def explicar(codigo, texto):
 
 def chave_cmd():
     chave = pedir_chave(perguntar_guardada=False)
-    inspecionar(chave)
-    codigo, texto = enviar(chave, b"")
-    if codigo in (200, 400):
-        print("✓ Chave OK: o Roblox aceitou a chave para publicar neste lugar (o teste não mudou nada).")
-        if input("Guardar a chave neste celular para o 'instalar' não pedir de novo? (s/n) ").strip().lower().startswith("s"):
-            with open(GUARDADA, "w", encoding="utf-8") as f:
-                f.write(chave)
-            os.chmod(GUARDADA, 0o600)
-            print("Guardada em ~/.lobby_chave (só você lê).")
-    else:
-        explicar(codigo, texto)
+    # A inspeção do Roblox diz se a chave existe, está ativa e pode publicar aqui, sem mudar nada no jogo.
+    if not inspecionar(chave):
         sys.exit(1)
+    print("✓ Chave OK: ela pode publicar neste jogo. Agora rode: python LOBBY.py instalar")
+    if input("Guardar a chave neste celular para o 'instalar' não pedir de novo? (s/n) ").strip().lower().startswith("s"):
+        with open(GUARDADA, "w", encoding="utf-8") as f:
+            f.write(chave)
+        os.chmod(GUARDADA, 0o600)
+        print("Guardada em ~/.lobby_chave (só você lê).")
 
 
 def instalar_cmd():
