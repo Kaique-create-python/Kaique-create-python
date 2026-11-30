@@ -201,7 +201,7 @@ local function ligar()
 	end
 	ligado = true
 	local Players = game:GetService("Players")
-	game:GetService("RunService").RenderStepped:Connect(function()
+	game:GetService("RunService").Stepped:Connect(function()
 		local agora = os.clock()
 		local vistos = {}
 		for _, outro in Players:GetPlayers() do

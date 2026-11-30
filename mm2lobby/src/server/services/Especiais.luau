@@ -65,7 +65,7 @@ function Especiais.iniciar(ctx)
 					malha.Name = "Corpo"
 					malha.Size = malha.Size * escala
 					-- O GLB olha para +X; gira para a frente de quem segura (-Z), centrado na origem.
-					malha.CFrame = CFrame.Angles(0, math.rad(90), 0)
+					malha.CFrame = CFrame.Angles(0, math.rad(-90), 0)
 					malha.Anchored = true
 					malha.CanCollide = false
 					malha.CanQuery = false
