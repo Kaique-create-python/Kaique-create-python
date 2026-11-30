@@ -38,9 +38,8 @@ script("ModuleScript", config, "LobbyConfig", "src/shared/LobbyConfig.luau")
 script("ModuleScript", config, "Itens", "src/shared/Itens.luau")
 script("ModuleScript", pasta(shared, "Modules"), "Modelos", "src/shared/Modelos.luau")
 local studUI = pasta(shared, "StudUI")
-for _, nome in { "StudUI", "StudMotion", "CheckUIIcons" } do
-	script("ModuleScript", studUI, nome, "src/shared/StudUI/" .. nome .. ".luau")
-end
+script("ModuleScript", studUI, "StudMotion", "src/shared/StudUI/StudMotion.luau")
+script("ModuleScript", pasta(shared, "MansaoUI"), "Mansao", "src/shared/MansaoUI/Mansao.luau")
 
 -- ServerScriptService.Server: Main + Modules/ProfileStore + Services/*
 local server = pasta(game:GetService("ServerScriptService"), "Server")

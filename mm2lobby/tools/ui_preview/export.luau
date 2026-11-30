@@ -18,7 +18,7 @@ local env = {
 local function carregar(caminho: string)
 	return luau.load(fs.readFile(caminho), { debugName = caminho, environment = env })()
 end
-local UI = carregar("src/shared/StudUI/StudUI.luau")
+local UI = carregar("src/shared/MansaoUI/Mansao.luau")
 local Itens = carregar("src/shared/Itens.luau")
 local Modelos = carregar("src/shared/Modelos.luau")
 local Config = carregar("src/shared/LobbyConfig.luau")
@@ -58,12 +58,13 @@ local function hud(gui, extra)
 	for k, v in extra or {} do
 		dados[k] = v
 	end
+	dados.itemMenu = Modelos.criar(Itens.POR_ID.faca_lua)
 	Telas.hud(UI, gui, dados)
 end
 for _, tela in { { "celular", 844, 390 }, { "pc", 1280, 720 } } do
 	local sufixo, w, h = tela[1], tela[2], tela[3]
 	cena("hud_" .. sufixo, w, h, false, function(gui)
-		hud(gui, { voto = 'Seu voto: <font color="#FFD23F">Mansão Sombria</font>', obby = 'Obby <font color="#FFD23F">0:42</font>   etapa 5/12' })
+		hud(gui, { voto = 'Seu voto: <font color="#F2D58F">Mansão Sombria</font>', obby = 'Obby <font color="#F2D58F">0:42</font>   etapa 5/12' })
 	end)
 	cena("baus_" .. sufixo, w, h, true, function(gui)
 		hud(gui)
@@ -93,7 +94,7 @@ for _, tela in { { "celular", 844, 390 }, { "pc", 1280, 720 } } do
 	end)
 	cena("faixa_" .. sufixo, w, h, false, function(gui)
 		hud(gui)
-		local f = Telas.faixa(UI, gui, "Segredo encontrado!", 'Passagem da estante  <font color="#FFD23F">+100 moedas</font>', Telas.ICONES.pergaminho)
+		local f = Telas.faixa(UI, gui, "Segredo encontrado!", 'Passagem da estante  <font color="#F2D58F">+100 moedas</font>', "lupa")
 		f.Visible = true
 	end)
 	cena("revelacao_" .. sufixo, w, h, true, function(gui)

@@ -23,20 +23,23 @@ local M = {}
 
 M.HOVER = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 M.PRESS = TweenInfo.new(0.05, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-M.RELEASE = TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+M.RELEASE = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+M.PRESS_SCALE = 0.96 -- estilo Mansão: aperto discreto, sem quique
 M.REFERENCE = Vector2.new(1050, 620)
 M.MIN_SCALE, M.MAX_SCALE = 0.52, 1.18
-M.BLUR, M.FOV_PLUS = 18, 8
+M.BLUR, M.FOV_PLUS = 12, 4
 
 -- Default sound set (ids from the reference game). Use M.CreateSounds(gui.Sons) to populate a "Sons" folder.
 M.SOUNDS = {
-	Survol = { "rbxassetid://6895079853", 0.5, 1 }, -- hover tick
-	Clic = { "rbxassetid://103866342467024", 0.5, 1 }, -- press
-	Ouverture = { "rbxassetid://109359226723492", 0.6, 1 }, -- window open (pop)
-	Fermeture = { "rbxassetid://117813075686953", 0.45, 0.82 }, -- window close (pitched down)
-	Achat = { "rbxassetid://1319346243", 0.55, 1 }, -- purchase success / reward banner
-	Carte = { "rbxassetid://109359226723492", 0.18, 1.6 }, -- card pop (quiet, high pitch)
-	Refus = { "rbxasset://sounds/clickfast.wav", 0.4, 1 }, -- refusal
+	-- Lobby (estilo Mansão): sons da biblioteca licenciada do Roblox (ProSoundEffects).
+	Survol = { "rbxassetid://9116493294", 0.1, 1.7 }, -- Mechanical Pencil Clicks 1 (agudo e baixinho)
+	Clic = { "rbxassetid://9116493294", 0.45, 1 }, -- Mechanical Pencil Clicks 1
+	Ouverture = { "rbxassetid://9118835414", 0.5, 1 }, -- Scrapbook Open And Turn Pages 2
+	Fermeture = { "rbxassetid://9118835637", 0.4, 1.1 }, -- Scrapbook Open And Turn Pages 5
+	Achat = { "rbxassetid://9113849492", 0.6, 1 }, -- Coins Or Keys Jingle 6
+	Carte = { "rbxassetid://9116493294", 0.22, 1.9 }, -- tique da roleta
+	Refus = { "rbxassetid://9120914570", 0.35, 1.3 }, -- Wood Impacts 2X4 Planks Hitting Floor 22
+	Sino = { "rbxassetid://9113421363", 0.45, 1 }, -- Bell Rings 10 (revelação rara)
 }
 
 function M.CreateSounds(folder: Instance)
@@ -86,7 +89,7 @@ function M.BindButton(button: GuiButton, hover: number?, sounds: Instance?, onAc
 	local over = false
 	button.MouseEnter:Connect(function() over = true; play(sounds, "Survol"); TweenService:Create(sc, M.HOVER, { Scale = hover }):Play() end)
 	button.MouseLeave:Connect(function() over = false; TweenService:Create(sc, M.HOVER, { Scale = 1 }):Play() end)
-	button.MouseButton1Down:Connect(function() play(sounds, "Clic", 1); TweenService:Create(sc, M.PRESS, { Scale = 0.92 }):Play() end)
+	button.MouseButton1Down:Connect(function() play(sounds, "Clic", 1); TweenService:Create(sc, M.PRESS, { Scale = M.PRESS_SCALE }):Play() end)
 	button.MouseButton1Up:Connect(function() TweenService:Create(sc, M.RELEASE, { Scale = if over then hover else 1 }):Play() end)
 	if onActivated then button.Activated:Connect(onActivated) end
 	return sc
@@ -107,7 +110,7 @@ function M.Float(obj: GuiObject, text: string, color: Color3?)
 	t.AnchorPoint = Vector2.new(0.5, 1)
 	t.Size = UDim2.fromOffset(260, 30)
 	t.Position = UDim2.new(0.5, 0, 0, -2)
-	t.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy)
+	t.FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Bold)
 	t.TextSize = 22
 	t.Text = text
 	t.TextColor3 = color or Color3.fromRGB(255, 110, 110)
@@ -239,9 +242,9 @@ function M.Window(gui: ScreenGui, fenetre: Frame, opts)
 		gui.Enabled = true
 		fov0 = fov0 or camera.FieldOfView
 		fenetre.Visible = true
-		anim.Value = 0.86
-		fenetre.Position = HOME + UDim2.fromOffset(0, 24)
-		tween(anim, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Value = 1 })
+		anim.Value = 0.94
+		fenetre.Position = HOME + UDim2.fromOffset(0, 14)
+		tween(anim, TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Value = 1 })
 		tween(fenetre, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = HOME })
 		tween(blur, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = M.BLUR })
 		tween(camera, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { FieldOfView = fov0 + M.FOV_PLUS })
@@ -254,7 +257,7 @@ function M.Window(gui: ScreenGui, fenetre: Frame, opts)
 		menu.IsOpen = false; token += 1; stop()
 		play(sounds, "Fermeture", 0.82)
 		local j = token
-		tween(anim, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Value = 0.88 })
+		tween(anim, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Value = 0.95 })
 		tween(fenetre, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = HOME + UDim2.fromOffset(0, 18) })
 		tween(blur, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = 0 })
 		tween(camera, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { FieldOfView = fov0 or 70 })
@@ -297,7 +300,7 @@ function M.ShowBanner(banner: GuiObject, duration: number?, sounds: Instance?)
 	banner.Visible = true
 	local sun = banner:FindFirstChild("Soleil")
 	if sun then M.Spin(sun, 30) end
-	TweenService:Create(sc, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = M.ScreenScale() * 0.85 }):Play()
+	TweenService:Create(sc, TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Scale = M.ScreenScale() * 0.85 }):Play()
 	TweenService:Create(banner, TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = home }):Play()
 	task.wait(duration or 3.2)
 	local t = TweenService:Create(sc, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = M.ScreenScale() * 0.5 })

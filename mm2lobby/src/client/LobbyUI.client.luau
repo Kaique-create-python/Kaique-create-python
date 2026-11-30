@@ -11,7 +11,7 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local pastaUI = Shared:WaitForChild("StudUI")
-local UI = require(pastaUI:WaitForChild("StudUI"))
+local UI = require(Shared:WaitForChild("MansaoUI"):WaitForChild("Mansao"))
 local Motion = require(pastaUI:WaitForChild("StudMotion"))
 local Config = require(Shared:WaitForChild("Config"):WaitForChild("LobbyConfig"))
 local Itens = require(Shared.Config:WaitForChild("Itens"))
@@ -71,7 +71,7 @@ local function tela(nome: string, ordem: number): ScreenGui
 end
 
 local function ligar(botao: GuiButton, fn: () -> (), sons: Instance?, hover: number?)
-	return Motion.BindButton(botao, hover or 1.05, sons, fn)
+	return Motion.BindButton(botao, hover or 1.02, sons, fn)
 end
 
 -- Peças Prisma (item mais raro) trocam de cor sem parar nos ViewportFrames.
@@ -101,13 +101,27 @@ local function janela(nome: string, montar: (ScreenGui) -> any, aoAbrir: (() -> 
 	local refs = montar(gui)
 	local menu = Motion.Window(gui, refs.janela.Fenetre, { Keep = MANTER, OnOpen = aoAbrir })
 	table.insert(menus, menu)
-	Motion.SpinSunbursts(refs.janela.Fenetre, 14)
 	return gui, refs, menu
 end
 
 -- HUD
 local hudGui = tela("LobbyHUD", 5)
-local hud = Telas.hud(UI, hudGui, { moedas = "0", diariaPronta = false })
+local hud = Telas.hud(UI, hudGui, { moedas = "0", diariaPronta = false, itemMenu = Modelos.criar(Itens.POR_ID[Itens.PADRAO.faca]) })
+-- O ícone de Itens mostra a faca equipada.
+local iconeFaca = Itens.PADRAO.faca
+local function atualizarIconeItens(id: string?)
+	local item = id and Itens.POR_ID[id]
+	if not item or id == iconeFaca then
+		return
+	end
+	iconeFaca = id
+	local velho = hud.menu.Inventario:FindFirstChild("Miniatura")
+	if velho then
+		velho:Destroy()
+	end
+	UI.Miniatura(hud.menu.Inventario, Modelos.criar(item), { Size = UDim2.fromOffset(44, 44), Position = UDim2.new(0, 28, 0.5, 0), ZIndex = 9,
+		Giro = CFrame.Angles(0, 0, math.rad(35)) * CFrame.Angles(math.rad(-10), math.rad(-20), 0), Folga = 0.75 })
+end
 for indice, escala in hud.escala do
 	Motion.BindResponsive(escala, if indice == 1 then 0.8 else 1)
 end
@@ -178,7 +192,9 @@ local function toast(texto: string, tipo: string?)
 		end
 		local some = TweenInfo.new(0.3)
 		for _, d in pill:GetDescendants() do
-			if d:IsA("TextLabel") then
+			if d:IsA("Frame") then
+				TweenService:Create(d, some, { BackgroundTransparency = 1 }):Play()
+			elseif d:IsA("TextLabel") then
 				TweenService:Create(d, some, { TextTransparency = 1 }):Play()
 			elseif d:IsA("UIStroke") then
 				TweenService:Create(d, some, { Transparency = 1 }):Play()
@@ -202,7 +218,6 @@ local function faixa(titulo: string, texto: string, icone: string?)
 		while #filaFaixas > 0 do
 			local f = table.remove(filaFaixas, 1)
 			local banner = Telas.faixa(UI, avisosGui, f[1], f[2], f[3])
-			Motion.SpinSunbursts(banner, 30)
 			Motion.ShowBanner(banner, 2.6, sonsAvisos)
 			banner:Destroy()
 		end
@@ -249,7 +264,7 @@ local lojaGui, loja, menuLoja = janela("MenuBaus", function(gui)
 end)
 local temaPreco = {}
 local function atualizarLoja()
-	loja.saldo.Text = string.format('Você tem <font color="#FFD23F">%s</font> moedas', numero(estado.moedas))
+	loja.saldo.Text = string.format('<font color="%s">%s</font> moedas', Telas.OURO, numero(estado.moedas))
 	for id, botao in loja.cartoes do
 		local tema = if estado.moedas >= Itens.BAU[id].preco then "cash" else "gray"
 		if temaPreco[id] ~= tema then
@@ -291,8 +306,8 @@ local function abrirLoja(bauId: string?)
 	local cartao = bauId and loja.paineis[bauId]
 	local interior = cartao and cartao:FindFirstChild("Interieur")
 	if interior then
-		interior.BackgroundTransparency = 0.25
-		TweenService:Create(interior, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.72 }):Play()
+		interior.BackgroundTransparency = 0.7
+		TweenService:Create(interior, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
 	end
 end
 
@@ -334,13 +349,12 @@ local function atualizarInventario()
 			end
 			pedir("equipar", id)
 			Motion.Float(slot, "Equipado!", VERDE)
-		end, itensGui.Sons, 1.06)
+		end, itensGui.Sons, 1.03)
 	end
 	registrarPrisma(inv.grade)
-	Motion.SpinSunbursts(inv.grade, 18)
 	local faca = Itens.POR_ID[estado.equipado.faca or ""] or Itens.POR_ID[Itens.PADRAO.faca]
 	local arma = Itens.POR_ID[estado.equipado.arma or ""] or Itens.POR_ID[Itens.PADRAO.arma]
-	inv.equipado.Text = string.format('Faca: <font color="#FFD23F">%s</font>    Revólver: <font color="#FFD23F">%s</font>', faca.nome, arma.nome)
+	inv.equipado.Text = string.format('Faca: <font color="%s">%s</font>     Revólver: <font color="%s">%s</font>', Telas.OURO, faca.nome, Telas.OURO, arma.nome)
 end
 itensGui, inv, menuItens = janela("MenuItens", function(gui)
 	return Telas.inventario(UI, Modelos, gui, Itens, {})
@@ -350,16 +364,17 @@ end, function()
 	end
 end)
 do
-	local abas, bases = {}, {}
-	for _, nome in { "Tudo", "Facas", "Armas" } do
-		table.insert(abas, inv.abas[nome])
-		table.insert(bases, inv.abas[nome].Position)
+	-- Aba ativa em latão, as outras em madeira.
+	local function marcarAba(ativa: string)
+		for _, nome in { "Tudo", "Facas", "Armas" } do
+			UI.Recolor(inv.abas[nome], if nome == ativa then "ouro" else "escuro")
+		end
 	end
-	Motion.SelectTab(abas, inv.abas.Tudo, 6, bases)
+	marcarAba("Tudo")
 	for _, nome in { "Tudo", "Facas", "Armas" } do
 		ligar(inv.abas[nome], function()
 			filtro = nome
-			Motion.SelectTab(abas, inv.abas[nome], 6, bases)
+			marcarAba(nome)
 			atualizarInventario()
 		end, itensGui.Sons)
 	end
@@ -409,7 +424,6 @@ local seg, menuSegredos
 local function atualizarSegredos()
 	sujo.segredos = false
 	Telas.preencherSegredos(UI, seg, Config, estado.segredos)
-	Motion.SpinSunbursts(seg.janela.Corps, 12)
 end
 _, seg, menuSegredos = janela("MenuSegredos", function(gui)
 	return Telas.segredos(UI, gui, Config, {})
@@ -450,7 +464,7 @@ local function atualizarJogadores()
 			UI.SetDisabled(botao, true)
 			task.delay(4, function()
 				if botao.Parent then
-					UI.SetButtonText(botao, "Trocar")
+					UI.SetButtonText(botao, "Propor troca")
 					UI.SetDisabled(botao, false)
 				end
 			end)
@@ -566,15 +580,14 @@ local function atualizarTroca()
 				return
 			end
 			pedir("trocaItem", id, itemId, 1)
-		end, trocaGui.Sons, 1.06)
+		end, trocaGui.Sons, 1.03)
 	end
 	for itemId, slot in slots.minha do
 		ligar(slot, function()
 			pedir("trocaItem", id, itemId, -1)
-		end, trocaGui.Sons, 1.06)
+		end, trocaGui.Sons, 1.03)
 	end
 	registrarPrisma(troca.janela.Corps)
-	Motion.SpinSunbursts(troca.janela.Corps, 16)
 end
 ligar(troca.pronto, function()
 	if sessao then
@@ -608,7 +621,6 @@ local function revelar(item, bau, fundo: TextButton)
 	entrada.Value = 0.5
 	Motion.BindResponsive(r.escala, 1, entrada)
 	TweenService:Create(entrada, TweenInfo.new(0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Value = 1 }):Play()
-	Motion.SpinSunbursts(r.banner, 30)
 	registrarPrisma(r.banner)
 	local dica = UI.Pill(roletaGui, "Toque fora para fechar", { Name = "Dica", Position = UDim2.new(0.5, 0, 1, -36), TextSize = 17, ZIndex = 20 })
 	local fechado = false
@@ -671,7 +683,6 @@ local function rodarBau(d)
 	local r = Telas.roleta(UI, Modelos, roletaGui, Itens, plano, bau.nome)
 	Motion.BindResponsive(r.escala)
 	registrarPrisma(r.trilho)
-	Motion.SpinSunbursts(r.trilho, 24)
 	local meio = 450
 	local destino = meio - (6 + (ALVO - 1) * r.passo + 63) + sorte:NextInteger(-46, 46)
 	local posicao = Instance.new("NumberValue")
@@ -691,9 +702,12 @@ local function rodarBau(d)
 	local selecao = slot and slot:FindFirstChild("Lisere") and slot.Lisere:FindFirstChild("Selection")
 	if selecao then
 		selecao.Enabled = true
-		Motion.PulseStroke(selecao, 3, 1.4, 8)
+		Motion.PulseStroke(selecao, 2, 0.8, 6)
 	end
 	Motion.Play(sonsRoleta, "Achat")
+	if ganho.raridade == "lendario" or ganho.raridade == "prisma" then
+		Motion.Play(sonsRoleta, "Sino")
+	end
 	task.wait(0.9)
 	r.raiz:Destroy()
 	revelar(ganho, bau, fundo)
@@ -885,30 +899,30 @@ local function atualizarStatus()
 		titulo = "Intermissão " .. relogio(resto)
 		local jogadores = remotos:GetAttribute("Jogadores") or 1
 		if meuVoto then
-			linha = string.format('Seu voto: <font color="#FFD23F">%s</font>', Config.Maps[meuVoto] or "")
+			linha = string.format('Seu voto: <font color="#F2D58F">%s</font>', Config.Maps[meuVoto] or "")
 		elseif jogadores < Config.Rodada.minimoJogadores then
-			linha = string.format('Esperando jogadores <font color="#FFD23F">%d/%d</font>', jogadores, Config.Rodada.minimoJogadores)
+			linha = string.format('Esperando jogadores <font color="#F2D58F">%d/%d</font>', jogadores, Config.Rodada.minimoJogadores)
 		else
-			linha = 'Pise num botão do palco para <font color="#FFD23F">votar</font>'
+			linha = 'Pise num botão do palco para <font color="#F2D58F">votar</font>'
 		end
 	elseif fase == "anuncio" then
 		titulo = "Mapa escolhido"
-		linha = string.format('Próximo mapa: <font color="#FFD23F">%s</font>', remotos:GetAttribute("Mapa") or "")
+		linha = string.format('Próximo mapa: <font color="#F2D58F">%s</font>', remotos:GetAttribute("Mapa") or "")
 	else
 		titulo = "Partida " .. relogio(resto)
-		linha = 'Mapas da partida <font color="#FFD23F">em construção</font>'
+		linha = 'Mapas da partida <font color="#F2D58F">em construção</font>'
 	end
 	UI.SetButtonText(hud.status, titulo)
 	if textoVoto then
 		textoVoto.Text = linha
 	end
 	if corrida and textoObby then
-		textoObby.Text = string.format('Obby <font color="#FFD23F">%s</font>   etapa %d/%d', relogio(os.clock() - corrida.inicio), corrida.etapa, corrida.total)
+		textoObby.Text = string.format('Obby <font color="#F2D58F">%s</font>   etapa %d/%d', relogio(os.clock() - corrida.inicio), corrida.etapa, corrida.total)
 	end
 end
 ligar(hud.status, function()
 	toast("Pise num botão do palco de votação para escolher o próximo mapa.", "info")
-end, sonsHud, 1.04)
+end, sonsHud)
 
 -- =====================================================================================================
 -- Botões do HUD
@@ -922,13 +936,13 @@ local function seLivre(fn)
 		fn()
 	end
 end
-ligar(hud.diaria, seLivre(menuDiaria.Open), sonsHud, 1.04)
+ligar(hud.diaria, seLivre(menuDiaria.Open), sonsHud)
 ligar(hud.menu.Baus, seLivre(function()
 	abrirLoja(nil)
-end), sonsHud, 1.04)
-ligar(hud.menu.Inventario, seLivre(menuItens.Open), sonsHud, 1.04)
-ligar(hud.menu.Trocas, seLivre(menuJogadores.Open), sonsHud, 1.04)
-ligar(hud.menu.Segredos, seLivre(menuSegredos.Open), sonsHud, 1.04)
+end), sonsHud)
+ligar(hud.menu.Inventario, seLivre(menuItens.Open), sonsHud)
+ligar(hud.menu.Trocas, seLivre(menuJogadores.Open), sonsHud)
+ligar(hud.menu.Segredos, seLivre(menuSegredos.Open), sonsHud)
 
 -- =====================================================================================================
 -- Avisos do servidor
@@ -943,6 +957,7 @@ function tratar.estado(d)
 	estado.moedas = d.moedas or estado.moedas
 	estado.inventario = d.inventario or {}
 	estado.equipado = d.equipado or {}
+	atualizarIconeItens(estado.equipado.faca)
 	estado.segredos = d.segredos or {}
 	estado.obby = d.obby or estado.obby
 	estado.diaria = d.diaria or estado.diaria
@@ -965,7 +980,7 @@ function tratar.moedas(d)
 	Motion.Float(hud.moedas, "+" .. numero(d.quantia or 0), OURO)
 	Motion.Play(sonsHud, "Achat")
 	if type(d.motivo) == "string" and string.find(d.motivo, "Recompensa diária", 1, true) then
-		faixa("Recompensa diária!", string.format('%s  <font color="#FFD23F">+%s moedas</font>', d.motivo, numero(d.quantia or 0)), I.presente)
+		faixa("Recompensa diária!", string.format('%s  <font color="#F2D58F">+%s moedas</font>', d.motivo, numero(d.quantia or 0)), I.presente)
 		if menuDiaria.IsOpen then
 			menuDiaria.Close()
 		end
@@ -982,7 +997,7 @@ function tratar.voto(d)
 end
 function tratar.rodada(d)
 	if d.fase == "anuncio" then
-		faixa("Mapa escolhido!", string.format('<font color="#FFD23F">%s</font>', tostring(d.mapa)), I.estrela)
+		faixa("Mapa escolhido!", string.format('<font color="#F2D58F">%s</font>', tostring(d.mapa)), I.estrela)
 	end
 end
 function tratar.loja(d)
@@ -1022,7 +1037,7 @@ function tratar.trocaPedido(d)
 end
 function tratar.segredo(d)
 	sujo.segredos = true
-	faixa("Segredo encontrado!", string.format('%s  <font color="#FFD23F">+%d moedas</font>', tostring(d.nome), d.premio or 0), ICONE_SEGREDO[d.id])
+	faixa("Segredo encontrado!", string.format('%s  <font color="#F2D58F">+%d moedas</font>', tostring(d.nome), d.premio or 0), ICONE_SEGREDO[d.id])
 end
 function tratar.obby(d)
 	if d.fase == "inicio" then
@@ -1039,10 +1054,10 @@ function tratar.obby(d)
 		hud.obby.Visible = false
 		local linha = "Tempo " .. cronometro(d.tempo or 0)
 		if d.recorde then
-			linha ..= '  <font color="#FFD23F">Recorde!</font>'
+			linha ..= '  <font color="#F2D58F">Recorde!</font>'
 		end
 		if (d.premio or 0) > 0 then
-			linha ..= string.format('  <font color="#FFD23F">+%d moedas</font>', d.premio)
+			linha ..= string.format('  <font color="#F2D58F">+%d moedas</font>', d.premio)
 		end
 		faixa("Obby completo!", linha, I.trofeu)
 	elseif d.fase == "cancelado" then

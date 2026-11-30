@@ -1,6 +1,6 @@
 <!doctype html>
 <html><head><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800;900&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800;900&family=Merriweather:ital,wght@0,300;0,400;0,700;0,900;1,400&family=Source+Sans+3:wght@400;600;700;900&display=block" rel="stylesheet">
 <style>
 html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
 #tela { position: relative; overflow: hidden; }
@@ -23,6 +23,9 @@ import * as THREE from 'three';
 const nome = new URLSearchParams(location.search).get('cena');
 const cena = await (await fetch(`cenas/${nome}.json`)).json();
 for (const w of [600, 700, 800, 900]) await document.fonts.load(`${w} 24px Montserrat`);
+for (const w of [400, 700, 900]) await document.fonts.load(`${w} 24px Merriweather`);
+await document.fonts.load(`italic 400 24px Merriweather`);
+for (const w of [400, 600, 700]) await document.fonts.load(`${w} 24px "Source Sans 3"`);
 await document.fonts.ready;
 
 const HUD = new Set(['BarraHaut', 'MenuGauche', 'HudArgent']);
@@ -38,11 +41,14 @@ tela.style.width = cena.w + 'px'; tela.style.height = cena.h + 'px';
 tela.insertAdjacentHTML('beforeend', '<div class="mundo"></div>');
 const ctx = document.createElement('canvas').getContext('2d');
 const rgba = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-const fam = f => (f[0] === 'GothamSSm' ? 'Montserrat' : f[0] === 'BuilderSans' ? 'Montserrat' : f[0]);
+const fam = f => (f[0] === 'GothamSSm' ? 'Montserrat' : f[0] === 'BuilderSans' ? 'Montserrat' : f[0] === 'SourceSansPro' ? '"Source Sans 3"' : f[0]);
+// Altura da linha de cada família / tamanho da letra (TextSize do Roblox é a altura da linha).
+const fator = f => (f[0] === 'Merriweather' ? 1.257 : f[0] === 'SourceSansPro' ? 1.257 : 1.215);
+const estiloFonte = f => (f[2] === 'Italic' ? 'italic' : 'normal');
 const peso = f => (f[0] === 'GothamSSm' ? 900 : f[1]);
 const limpo = s => s.replace(/<[^>]+>/g, '');
 function larguraTexto(t, ts) {
-  ctx.font = `${peso(t.font)} ${ts / 1.215}px ${fam(t.font)}`;
+  ctx.font = `${estiloFonte(t.font)} ${peso(t.font)} ${ts / fator(t.font)}px ${fam(t.font)}`;
   return ctx.measureText(t.rich ? limpo(t.value) : t.value).width;
 }
 // Junta as chaves de cor e transparência de um UIGradient em paradas CSS.
@@ -117,7 +123,8 @@ function desenhar(n, pai, pw, ph, ret) {
   }
   const imagem = n.image, texto = n.text;
   if (n.bgT < 1) {
-    if (n.gradient && !imagem && !texto) el.style.backgroundImage = gradiente(n.gradient, n.bg, 1 - n.bgT);
+    // Botões sem texto/imagem própria também mostram o degradê no fundo (como no Roblox).
+    if (n.gradient && !(imagem && imagem.id) && !(texto && texto.value)) el.style.backgroundImage = gradiente(n.gradient, n.bg, 1 - n.bgT);
     else el.style.backgroundColor = rgba(n.bg, 1 - n.bgT);
   }
   if (n.clip) el.style.overflow = 'hidden';
@@ -165,7 +172,7 @@ function desenhar(n, pai, pw, ph, ret) {
     caixa.className = 'txt';
     caixa.style.justifyContent = { Left: 'flex-start', Center: 'center', Right: 'flex-end' }[texto.alignX] || 'center';
     caixa.style.alignItems = { Top: 'flex-start', Center: 'center', Bottom: 'flex-end' }[texto.alignY] || 'center';
-    const fonte = `font-family:${fam(texto.font)};font-weight:${peso(texto.font)};font-size:${ts / 1.215}px;line-height:${ts}px;`;
+    const fonte = `font-family:${fam(texto.font)};font-weight:${peso(texto.font)};font-style:${estiloFonte(texto.font)};font-size:${ts / fator(texto.font)}px;line-height:${ts}px;`;
     const corpo = texto.rich ? richHTML(texto.value) : texto.value.replace(/&/g, '&amp;').replace(/</g, '&lt;');
     const t = traco ? traco.thickness : 0;
     const corTraco = traco ? rgba(traco.color, 1 - traco.transp) : 'transparent';
@@ -175,6 +182,8 @@ function desenhar(n, pai, pw, ph, ret) {
     caixa.innerHTML = `<span class="w" style="${fonte}">` +
       `<span style="color:${corTraco};-webkit-text-stroke:${t * 2}px ${corTraco};">${corpo.replace(/style="color:#[0-9A-Fa-f]{6}"/g, '')}</span>` +
       `<span class="f" style="${preenchimento}">${corpo}</span></span>`;
+    if (texto.wrapped) { caixa.style.whiteSpace = 'normal'; caixa.querySelector('.w').style.width = '100%';
+      caixa.querySelector('.w').style.textAlign = { Left: 'left', Center: 'center', Right: 'right' }[texto.alignX] || 'center'; }
     caixa.style.opacity = 1 - texto.transp;
     el.appendChild(caixa);
   }
