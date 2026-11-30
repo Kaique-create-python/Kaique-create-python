@@ -350,12 +350,12 @@ print("== obby, voto e avisos")
 avisar("obby", { fase = "inicio", total = 12 })
 Mundo.avancar(3)
 avisar("obby", { fase = "etapa", etapa = 4, total = 12 })
-avisar("voto", { slot = 2, mapa = "Expresso Meia-Noite" })
+avisar("voto", { slot = 2, mapa = "Vila à Meia-Noite" })
 avisar("toast", { texto = "Faltam 300 moedas para o Baú Prisma.", tipo = "erro" })
 Mundo.avancar(0.5)
 confere(achar(hud, "BarraHaut/Obby").Visible, "cronômetro do obby aparece")
 confere(string.find(texto(achar(hud, "BarraHaut/Obby/Texte")), "etapa 4/12", 1, true), "obby na etapa 4/12")
-confere(string.find(texto(achar(hud, "BarraHaut/Voto/Texte")), "Expresso", 1, true), "voto aparece no HUD")
+confere(string.find(texto(achar(hud, "BarraHaut/Voto/Texte")), "Meia-Noite", 1, true), "voto aparece no HUD")
 foto("sim_obby")
 avisar("obby", { fase = "fim", tempo = 41.7, melhor = 41.7, recorde = true, premio = 25 })
 Mundo.avancar(0.6)
@@ -385,14 +385,109 @@ confere(ombros[1].Transform == CFrame.identity, "braços voltam ao normal")
 
 print("== anúncio do mapa e tela de computador")
 remotos:SetAttribute("Fase", "anuncio")
-remotos:SetAttribute("Mapa", "Expresso Meia-Noite")
+remotos:SetAttribute("Mapa", "Vila à Meia-Noite")
 remotos:SetAttribute("FaseFim", Mundo.EPOCA + Mundo.tempo() + 6)
-avisar("rodada", { fase = "anuncio", mapa = "Expresso Meia-Noite" })
+avisar("rodada", { fase = "anuncio", mapa = "Vila à Meia-Noite" })
 Mundo.tela(1280, 720)
 Mundo.avancar(0.6)
 confere(string.find(texto(achar(hud, "BarraHaut/Voto/Texte")), "Próximo mapa", 1, true), "HUD mostra o próximo mapa")
 foto("sim_hud_pc")
 Mundo.avancar(4)
+
+print("== partida (lado do jogador)")
+local cabeca = novo("Part", personagem)
+cabeca.Name = "Head"
+cabeca.CFrame = CFrame.new(0, 4.5, 0)
+local mochila = novo("Backpack", eu)
+mochila.Name = "Backpack"
+Mundo.rodar("LocalScript", playerScripts, "Partida", "src/client/Partida.client.luau")
+Mundo.avancar(0.3)
+local hudPartida = gui("PartidaHUD")
+confere(hudPartida ~= nil, "a tela da partida existe")
+remotos:SetAttribute("Fase", "partida")
+remotos:SetAttribute("Mapa", "Vila ao Entardecer")
+remotos:SetAttribute("FaseFim", Mundo.EPOCA + Mundo.tempo() + 180)
+eu:SetAttribute("Papel", "xerife")
+eu:SetAttribute("NaPartida", true)
+avisar("papel", { papel = "xerife", mapa = "Vila ao Entardecer", duracao = 180, maxMoedas = 40 })
+Mundo.avancar(0.6)
+local cartaoPapel = hudPartida:FindFirstChild("Cartao")
+confere(cartaoPapel and texto(achar(cartaoPapel, "Titre")) == "Xerife", "o cartão mostra o papel")
+confere(achar(hudPartida, "Canto").Visible, "o saco de moedas aparece")
+confere(string.find(texto(achar(hud, "BarraHaut/Voto/Texte")), "Xerife", 1, true), "o HUD diz o papel")
+confere(not achar(hud, "MenuGauche").Visible, "o menu do lobby some na partida")
+avisar("moedaPartida", { saco = 3, max = 40 })
+Mundo.avancar(0.2)
+confere(texto(achar(hudPartida, "Canto/Saco/Texte")) == "3 / 40", "o saco conta as moedas")
+foto("sim_partida_papel")
+-- Revólver na mão: atira para onde o mouse aponta, com recarga.
+local revolver = novo("Tool", mochila)
+revolver.Name = "Revólver"
+revolver:SetAttribute("Arma", "arma")
+Mundo.avancar(0.1)
+revolver.Parent = personagem
+revolver.Equipped:Fire()
+eu:GetMouse().Hit = CFrame.new(10, 3, -20)
+table.clear(Mundo.pedidos)
+revolver.Activated:Fire()
+Mundo.avancar(0.1)
+confere(pediu("tiro", Vector3.new(10, 3, -20)), "o tiro manda a mira para o servidor")
+revolver.Activated:Fire()
+Mundo.avancar(0.1)
+confere(#Mundo.pedidos == 1, "o revólver respeita a recarga")
+avisar("tiro", { de = Vector3.new(0, 4, 0), ate = Vector3.new(10, 3, -20), quem = 222 })
+Mundo.avancar(0.05)
+confere(Mundo.workspace:FindFirstChild("Rastro") ~= nil, "o rastro do tiro aparece")
+Mundo.avancar(0.5)
+confere(Mundo.workspace:FindFirstChild("Rastro") == nil, "o rastro some")
+-- Faca: botão de lançar e golpe.
+revolver.Parent = mochila
+revolver.Unequipped:Fire()
+local faca = novo("Tool", mochila)
+faca.Name = "Faca"
+faca:SetAttribute("Arma", "faca")
+Mundo.avancar(0.1)
+faca.Parent = personagem
+faca.Equipped:Fire()
+Mundo.avancar(0.1)
+local botaoLancar = achar(hudPartida, "Canto/Lancar")
+confere(botaoLancar.Visible, "com a faca na mão aparece o botão de lançar")
+table.clear(Mundo.pedidos)
+Mundo.clicar(botaoLancar)
+Mundo.avancar(0.1)
+local lancado = ultimo("facaLancar")
+confere(lancado and typeof(lancado[2]) == "Vector3", "o botão lança a faca na direção da mira")
+faca.Activated:Fire()
+Mundo.avancar(0.1)
+confere(ultimo("facaGolpe") ~= nil, "tocar com a faca golpeia")
+foto("sim_partida_faca")
+-- Fim da rodada.
+avisar("resultado", { vencedor = "inocentes", motivo = "O assassino foi pego.", assassino = "Beto", xerife = "Kaique", papel = "xerife", moedas = 53 })
+Mundo.avancar(0.6)
+local cartaoFinal
+for _, c in hudPartida:GetChildren() do
+	if c.Name == "Cartao" then
+		cartaoFinal = c
+	end
+end
+local quantos = 0
+for _, c in hudPartida:GetChildren() do
+	if c.Name == "Cartao" then
+		quantos += 1
+	end
+end
+confere(quantos == 1, "o cartão novo tira o anterior")
+confere(cartaoFinal and texto(achar(cartaoFinal, "Titre")) == "Os inocentes venceram", "o resultado mostra quem venceu")
+confere(cartaoFinal and string.find(texto(achar(cartaoFinal, "Texte")), "+53 moedas", 1, true), "o resultado mostra as moedas ganhas")
+foto("sim_partida_resultado")
+eu:SetAttribute("NaPartida", false)
+eu:SetAttribute("Papel", nil)
+remotos:SetAttribute("Fase", "intermissao")
+remotos:SetAttribute("FaseFim", Mundo.EPOCA + Mundo.tempo() + 25)
+Mundo.avancar(8)
+confere(not achar(hudPartida, "Canto").Visible, "o saco some depois da partida")
+confere(achar(hud, "MenuGauche").Visible, "o menu do lobby volta")
+confere(hudPartida:FindFirstChild("Cartao") == nil, "os cartões somem sozinhos")
 
 print("== resultado")
 confere(#Mundo.erros == 0, string.format("nenhum erro nos scripts (%d)", #Mundo.erros))

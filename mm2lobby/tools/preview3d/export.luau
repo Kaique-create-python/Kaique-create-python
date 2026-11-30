@@ -9,7 +9,6 @@ local Vector3, CFrame = roblox.Vector3, roblox.CFrame
 
 local saida = process.args[1] or "preview3d_out"
 local game = roblox.deserializePlace(fs.readFile("dist/lobby.rbxl"))
-local lobby = game.Workspace.Lobby
 
 -- Vistas: posição da câmera, para onde olha e o raio de peças exportadas.
 local VISTAS = {
@@ -20,12 +19,25 @@ local VISTAS = {
 	{ nome = "tunel", olho = Vector3.new(-26, -10.5, -75), alvo = Vector3.new(0, -10.5, -75), raio = 40 },
 	-- Planta vista de cima (sem reflexos), poças em azul para conferir onde ficaram.
 	{ nome = "planta", olho = Vector3.new(0, 150, 10), alvo = Vector3.new(0, 0, 10), raio = 110, orto = 75, planta = true },
+	-- Vila da partida (ServerStorage.Mapas.Vilarejo, centro em 0, 0, -1600).
+	{ nome = "vila_planta", olho = Vector3.new(0, 200, -1600), alvo = Vector3.new(0, 0, -1600), raio = 126, orto = 128, planta = true, ceu = true },
+	{ nome = "vila_aerea", olho = Vector3.new(92, 62, -1490), alvo = Vector3.new(-6, 4, -1612), raio = 175, ceu = true },
+	{ nome = "vila_praca", olho = Vector3.new(14, 9, -1572), alvo = Vector3.new(-2, 4, -1600), raio = 70 },
+	{ nome = "vila_rua_norte", olho = Vector3.new(3, 6.5, -1622), alvo = Vector3.new(0, 14, -1690), raio = 90 },
+	{ nome = "vila_rua_leste", olho = Vector3.new(30, 6, -1598), alvo = Vector3.new(80, 6, -1612), raio = 80 },
+	{ nome = "vila_sala", olho = Vector3.new(-16.5, 7.5, -1647), alvo = Vector3.new(-22, 4.5, -1636), raio = 16 },
+	{ nome = "vila_taverna", olho = Vector3.new(76.5, 8, -1626.5), alvo = Vector3.new(89, 3.5, -1617), raio = 18 },
+	{ nome = "vila_capela_dentro", olho = Vector3.new(0, 7, -1680), alvo = Vector3.new(0, 6, -1716), raio = 40 },
+	{ nome = "vila_moinho", olho = Vector3.new(-24, 8, -1679), alvo = Vector3.new(-44, 12, -1698), raio = 60 },
+	{ nome = "vila_quarto", olho = Vector3.new(-14.5, 7.5, -1667), alvo = Vector3.new(-24, 4, -1657), raio = 16 },
+	{ nome = "vila_fazenda", olho = Vector3.new(-40, 14, -1530), alvo = Vector3.new(-70, 3, -1528), raio = 60 },
+	{ nome = "vila_lago", olho = Vector3.new(44, 9, -1520), alvo = Vector3.new(64, 1, -1530), raio = 45 },
 }
 local so = process.args[2]
 if so then
 	local filtradas = {}
 	for _, v in VISTAS do
-		if string.find(so, v.nome, 1, true) then
+		if string.find(so, v.nome, 1, true) or string.find(v.nome, so, 1, true) then
 			table.insert(filtradas, v)
 		end
 	end
@@ -49,7 +61,14 @@ local function espelhar(cf, plano)
 end
 
 local todas, luzes, pocas = {}, {}, {}
-for _, d in game.Workspace:GetDescendants() do
+local fontes = game.Workspace:GetDescendants()
+local mapas = game:GetService("ServerStorage"):FindFirstChild("Mapas")
+if mapas then
+	for _, d in mapas:GetDescendants() do
+		table.insert(fontes, d)
+	end
+end
+for _, d in fontes do
 	if d:IsA("BasePart") and d.Transparency < 0.995 then
 		table.insert(todas, d)
 	elseif d:IsA("PointLight") or d:IsA("SpotLight") then
@@ -76,7 +95,7 @@ for _, v in VISTAS do
 	local partes = {}
 	for _, p in todas do
 		local pos = p.CFrame.Position
-		local perto = if v.planta then math.abs(pos.X - v.alvo.X) < v.raio and math.abs(pos.Z - v.alvo.Z) < v.raio and pos.Y < 40
+		local perto = if v.planta then math.abs(pos.X - v.alvo.X) < v.raio and math.abs(pos.Z - v.alvo.Z) < v.raio and pos.Y < v.alvo.Y + 40
 			else (pos - v.alvo).Magnitude < v.raio + p.Size.Magnitude / 2
 		if perto then
 			local r = registro(p, p.CFrame)
@@ -122,13 +141,13 @@ for _, v in VISTAS do
 		return a[2] < b[2]
 	end)
 	local escolhidas = {}
-	for i = 1, math.min(14, #perto) do
+	for i = 1, math.min(v.luzes or 14, #perto) do
 		local l = perto[i][1]
 		table.insert(escolhidas, { p = { l.pos.X, l.pos.Y, l.pos.Z }, k = l.cor, r = l.alcance, b = l.brilho, spot = l.spot })
 	end
 	fs.writeFile(saida .. "/" .. v.nome .. ".json", serde.encode("json", {
 		olho = { v.olho.X, v.olho.Y, v.olho.Z }, alvo = { v.alvo.X, v.alvo.Y, v.alvo.Z }, partes = partes, luzes = escolhidas,
-		subterraneo = v.alvo.Y < -3, orto = v.orto,
+		subterraneo = v.alvo.Y < -3, orto = v.orto, longe = v.ceu,
 	}))
 	table.insert(resumo, string.format("%s: %d peças (%d refletidas), %d luzes", v.nome, #partes, refletidas, #escolhidas))
 end

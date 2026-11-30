@@ -908,9 +908,19 @@ local function atualizarStatus()
 	elseif fase == "anuncio" then
 		titulo = "Mapa escolhido"
 		linha = string.format('Próximo mapa: <font color="#F2D58F">%s</font>', remotos:GetAttribute("Mapa") or "")
+	elseif fase == "partida" then
+		titulo = (remotos:GetAttribute("Mapa") or "Partida") .. "  " .. relogio(resto)
+		local papel = player:GetAttribute("Papel")
+		local nomes = { assassino = '<font color="#DE6064">Assassino</font>', xerife = '<font color="#78AAEC">Xerife</font>',
+			inocente = '<font color="#84CE96">Inocente</font>', heroi = '<font color="#F2D58F">Herói</font>', treino = '<font color="#F2D58F">Treino</font>' }
+		if player:GetAttribute("NaPartida") and papel then
+			linha = "Você é " .. (nomes[papel] or papel)
+		else
+			linha = 'Partida em andamento: <font color="#F2D58F">espere a próxima</font>'
+		end
 	else
-		titulo = "Partida " .. relogio(resto)
-		linha = 'Mapas da partida <font color="#F2D58F">em construção</font>'
+		titulo = "Fim da rodada"
+		linha = 'A próxima rodada <font color="#F2D58F">já vai começar</font>'
 	end
 	UI.SetButtonText(hud.status, titulo)
 	if textoVoto then
@@ -927,9 +937,25 @@ end, sonsHud)
 -- =====================================================================================================
 -- Botões do HUD
 -- =====================================================================================================
+-- Na vila (partida) o menu some e nada de lojas ou trocas.
+local menuEsquerda = hudGui:FindFirstChild("MenuGauche")
+local function modoPartida()
+	local naPartida = player:GetAttribute("NaPartida") == true
+	if menuEsquerda then
+		menuEsquerda.Visible = not naPartida
+	end
+	if naPartida then
+		for _, menu in menus do
+			menu.Close()
+		end
+	end
+end
+player:GetAttributeChangedSignal("NaPartida"):Connect(modoPartida)
+player:GetAttributeChangedSignal("Papel"):Connect(atualizarStatus)
+
 local function seLivre(fn)
 	return function()
-		if girando or sessao then
+		if girando or sessao or player:GetAttribute("NaPartida") then
 			Motion.Play(sonsHud, "Refus")
 			return
 		end

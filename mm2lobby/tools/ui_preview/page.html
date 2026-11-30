@@ -262,6 +262,11 @@ if (vitrines.length) {
       let geo;
       if (p.shape === 'Cylinder') { geo = new THREE.CylinderGeometry(p.size[1] / 2, p.size[1] / 2, p.size[0], 28); geo.rotateZ(-Math.PI / 2); }
       else if (p.shape === 'Ball') geo = new THREE.SphereGeometry(p.size[0] / 2, 24, 16);
+      else if (p.shape === 'Wedge') {
+        const [x, y, z] = p.size;
+        const sh = new THREE.Shape(); sh.moveTo(-z / 2, -y / 2); sh.lineTo(z / 2, -y / 2); sh.lineTo(z / 2, y / 2); sh.lineTo(-z / 2, -y / 2);
+        geo = new THREE.ExtrudeGeometry(sh, { depth: x, bevelEnabled: false }); geo.translate(0, 0, -x / 2); geo.rotateY(-Math.PI / 2);
+      }
       else geo = new THREE.BoxGeometry(p.size[0], p.size[1], p.size[2]);
       let cor = col(p.color);
       if (p.prisma) cor = new THREE.Color().setHSL((i * 0.17 + indice * 0.05) % 1, 0.9, 0.62);

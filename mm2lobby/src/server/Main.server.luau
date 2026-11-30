@@ -61,7 +61,7 @@ Players.PlayerRemoving:Connect(function(player)
 	baldes[player] = nil
 end)
 
-local ordem = { "Dados", "Rodada", "Baus", "Trocas", "Placares", "Obby", "Segredos", "Assentos", "Atualizacao" }
+local ordem = { "Dados", "Placares", "Partida", "Rodada", "Baus", "Trocas", "Obby", "Segredos", "Assentos", "Atualizacao" }
 for _, nome in ordem do
 	ctx[nome] = require(Services:WaitForChild(nome))
 end

@@ -80,7 +80,7 @@ return function(roblox)
 				local partes = {}
 				for _, parte in node:GetDescendants() do
 					if parte:IsA("BasePart") and prop(parte, "Transparency", 0) < 1 then
-						local forma = if parte:IsA("Part") then prop(parte, "Shape", Enum.PartType.Block).Name else "Block"
+						local forma = if parte:IsA("WedgePart") then "Wedge" elseif parte:IsA("Part") then prop(parte, "Shape", Enum.PartType.Block).Name else "Block"
 						table.insert(partes, { shape = forma, size = { parte.Size.X, parte.Size.Y, parte.Size.Z }, cf = { parte.CFrame:GetComponents() },
 							color = c3(parte.Color), material = parte.Material.Name, transp = prop(parte, "Transparency", 0),
 							prisma = parte:GetAttribute("Prisma") == true })

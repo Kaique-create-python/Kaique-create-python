@@ -446,7 +446,7 @@ return function(game, roblox)
 						RGB(150, 84, 58), Enum.Material.Slate, { Forma = Enum.PartType.Cylinder, Colide = true })
 					peca(detalhes, "VasoBorda", Vector3.new(0.25, 1.85, 1.85), CFrame.new(pos + Vector3.new(0, 1.55, 0)) * CFrame.Angles(0, 0, math.rad(90)),
 						RGB(130, 70, 48), Enum.Material.Slate, { Forma = Enum.PartType.Cylinder })
-					for f = 1, 5 do
+					for _ = 1, 5 do
 						local tamanho = aleatorio(1.0, 1.5)
 						peca(detalhes, "Folhagem", Vector3.new(tamanho, tamanho, tamanho),
 							CFrame.new(pos + Vector3.new(aleatorio(-0.45, 0.45), 2.1 + aleatorio(0, 0.6), aleatorio(-0.45, 0.45))),

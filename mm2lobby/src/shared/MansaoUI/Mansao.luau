@@ -427,7 +427,7 @@ function M.Slot(pai, p)
 			AnchorPoint = Vector2.new(1, 0), AlignX = Enum.TextXAlignment.Right, ZIndex = z + 5 })
 	end
 	local nome = M.Texto(b, p.Titulo or "", { Name = "Nom", Fonte = "forte", Tamanho = if pequeno then 11 else 13, Size = UDim2.new(1, -10, 0, 16),
-		Position = UDim2.new(0.5, 0, 1, if p.Equipado then -14 else -8), AnchorPoint = Vector2.new(0.5, 1), Truncar = true, ZIndex = z + 5 })
+		Position = UDim2.new(0.5, 0, 1, if p.Equipado then -17 else -8), AnchorPoint = Vector2.new(0.5, 1), Truncar = true, ZIndex = z + 5 })
 	nome.Visible = (p.Titulo or "") ~= ""
 	-- "EQUIPADO" pendurado na borda de baixo, como uma plaquinha.
 	local coche = M.Fita(b, "EQUIPADO", { Name = "Coche", Altura = 16, Tamanho = 10, Position = UDim2.new(0.5, 0, 1, 0), AnchorPoint = Vector2.new(0.5, 0.5),

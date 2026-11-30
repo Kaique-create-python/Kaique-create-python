@@ -70,13 +70,25 @@ function Telas.vitrine(UI, Modelos, item, pai: Instance, tamanho: UDim2, posicao
 	local modelo = Modelos.criar(item)
 	-- O modelo é centrado na origem: girar cada peça em volta dela é o mesmo que PivotTo (e roda no Lune).
 	local giro = CFrame.Angles(0, 0, math.rad(32)) * CFrame.Angles(math.rad(-18), math.rad(-14), 0)
+	-- Quanto o item ocupa na tela (a câmera olha ao longo de Z): meia largura e meia altura.
+	local meiaX, meiaY = 0.6, 0.6
 	for _, parte in modelo:GetDescendants() do
 		if parte:IsA("BasePart") then
 			parte.CFrame = giro * parte.CFrame
+			if parte.Transparency < 1 then
+				local p = parte.CFrame.Position
+				local folga = math.min(parte.Size.Magnitude, 0.8) / 2
+				meiaX = math.max(meiaX, math.abs(p.X) + folga)
+				meiaY = math.max(meiaY, math.abs(p.Y) + folga)
+			end
 		end
 	end
 	modelo.Parent = vp
-	local camera = UI.new("Camera", { Name = "Camera", FieldOfView = 30, CFrame = CFrame.lookAt(Vector3.new(0, 0.1, 5.4), Vector3.new(0, 0.05, 0)) }, vp)
+	-- Câmera longe o bastante para o item caber inteiro, com margem, na proporção da vitrine.
+	local proporcao = if tamanho.X.Offset > 0 and tamanho.Y.Offset > 0 then tamanho.X.Offset / tamanho.Y.Offset else 1
+	local t = math.tan(math.rad(15))
+	local distancia = math.max(meiaY / t, meiaX / (t * proporcao)) * 1.12
+	local camera = UI.new("Camera", { Name = "Camera", FieldOfView = 30, CFrame = CFrame.lookAt(Vector3.new(0, 0.05, distancia), Vector3.new(0, 0.05, 0)) }, vp)
 	vp.CurrentCamera = camera
 	return vp
 end
@@ -230,7 +242,9 @@ function Telas.preencherInventario(UI, Modelos, Itens, refs, itens)
 			local raridade = Itens.RARIDADE[item.raridade]
 			local slot = UI.Slot(refs.grade, { Name = "Case_" .. item.id, Size = Vector2.new(126, 124), Titulo = item.nome, Raridade = raridade,
 				Quantidade = quantidade(entrada.n), Selecionado = entrada.equipado, Equipado = entrada.equipado, LayoutOrder = indice })
-			Telas.vitrine(UI, Modelos, item, slot, UDim2.fromOffset(112, 84), UDim2.new(0.5, 0, 0.5, -4), slot.ZIndex + 2)
+			-- A vitrine fica entre a raridade (em cima) e o nome (embaixo; mais alto quando tem a plaquinha EQUIPADO).
+			local alto = if entrada.equipado then 62 else 70
+			Telas.vitrine(UI, Modelos, item, slot, UDim2.fromOffset(116, alto), UDim2.new(0.5, 0, 0, 21 + alto / 2), slot.ZIndex + 2)
 			refs.slots[item.id] = slot
 		end
 	end
@@ -348,8 +362,8 @@ function Telas.slotItem(UI, Modelos, Itens, pai, itemId: string, p)
 	if item then
 		local lado = math.min(tamanho.X, tamanho.Y)
 		local temNome = (p.Title or "") ~= ""
-		Telas.vitrine(UI, Modelos, item, slot, UDim2.fromOffset(lado * 0.96, lado * (if temNome then 0.7 else 0.8)),
-			UDim2.new(0.5, 0, 0.5, if temNome then -6 else 0), slot.ZIndex + 2)
+		Telas.vitrine(UI, Modelos, item, slot, UDim2.fromOffset(lado * 0.96, lado * (if temNome then 0.6 else 0.8)),
+			UDim2.new(0.5, 0, 0.5, if temNome then -lado * 0.07 else 0), slot.ZIndex + 2)
 	end
 	return slot
 end

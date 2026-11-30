@@ -46,7 +46,7 @@ local server = pasta(game:GetService("ServerScriptService"), "Server")
 script("Script", server, "Main", "src/server/Main.server.luau")
 script("ModuleScript", pasta(server, "Modules"), "ProfileStore", "src/server/ProfileStore.luau")
 local servicos = pasta(server, "Services")
-for _, nome in { "Dados", "Rodada", "Baus", "Trocas", "Placares", "Obby", "Segredos", "Assentos", "Atualizacao" } do
+for _, nome in { "Dados", "Placares", "Partida", "Rodada", "Baus", "Trocas", "Obby", "Segredos", "Assentos", "Atualizacao" } do
 	script("ModuleScript", servicos, nome, "src/server/services/" .. nome .. ".luau")
 end
 
@@ -56,6 +56,7 @@ local ui = pasta(pasta(jogador, "Client"), "UI")
 local lobbyUI = script("LocalScript", ui, "LobbyUI", "src/client/LobbyUI.client.luau")
 script("ModuleScript", lobbyUI, "Telas", "src/client/Telas.luau")
 script("LocalScript", pasta(pasta(jogador, "Client"), "Controllers"), "Ambiente", "src/client/Ambiente.client.luau")
+script("LocalScript", pasta(pasta(jogador, "Client"), "Controllers"), "Partida", "src/client/Partida.client.luau")
 
 -- =====================================================================================================
 -- Mapa: passagem secreta, bancos e gráficos
@@ -348,6 +349,17 @@ local Detalhes = require("./detalhes")
 local feito = Detalhes(game, roblox)
 print(string.format("detalhes: %d poças (chão furado: %s), %d poltronas, %d lanternas, %d folhas", feito.pocas, feito.chaos, feito.poltronas,
 	feito.lanternas, feito.folhas))
+
+-- Mapas da partida (ServerStorage.Mapas): a Partida copia o escolhido para o Workspace a cada rodada.
+local mapas = pasta(game:GetService("ServerStorage"), "Mapas")
+local velho = mapas:FindFirstChild("Vilarejo")
+if velho then
+	velho:Destroy()
+end
+local vila, contaVila = require("./vila")(roblox)
+vila.Parent = mapas
+print(string.format("vila: %d peças, %d luzes (%d com sombra), %d nascimentos, %d pontos de moeda, %d árvores, %d arbustos", contaVila.pecas,
+	contaVila.luzes, contaVila.sombras, contaVila.spawns, contaVila.moedas, contaVila.arvores, contaVila.arbustos))
 
 fs.writeDir("dist")
 fs.writeFile("dist/lobby.rbxl", roblox.serializePlace(game))

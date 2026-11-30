@@ -22,14 +22,17 @@ if (v.subterraneo) { grad.addColorStop(0, '#0b0a0c'); grad.addColorStop(1, '#0b0
 else { grad.addColorStop(0, '#1f2550'); grad.addColorStop(0.45, '#5a4a7e'); grad.addColorStop(0.75, '#e48c6e'); grad.addColorStop(1, '#f6c48a'); }
 g.fillStyle = grad; g.fillRect(0, 0, 4, 256);
 cena.background = new THREE.CanvasTexture(ceu); cena.background.colorSpace = THREE.SRGBColorSpace;
-cena.fog = new THREE.Fog(v.subterraneo ? 0x0b0a0c : 0x8a6f86, 40, 230);
+if (v.estudio) cena.background = new THREE.Color(0x2b2420);
+if (!v.estudio) cena.fog = new THREE.Fog(v.subterraneo ? 0x0b0a0c : 0x8a6f86, v.longe ? 120 : 40, v.longe ? 420 : 230);
 const col = k => new THREE.Color(k[0] / 255, k[1] / 255, k[2] / 255).convertSRGBToLinear();
+if (v.estudio) { const l = new THREE.DirectionalLight(0xfff0dd, 2.2); l.position.set(-6, 10, 20); cena.add(l); const l2 = new THREE.DirectionalLight(0xbfd0ff, 0.8); l2.position.set(10, -4, 12); cena.add(l2); }
 cena.add(new THREE.HemisphereLight(v.subterraneo ? 0x30281e : 0xffc9a0, v.subterraneo ? 0x0a0806 : 0x3a3550, v.subterraneo ? 0.35 : 1.15));
 if (!v.subterraneo) {
   const sol = new THREE.DirectionalLight(0xffb27a, 1.6);
-  sol.position.set(-80, 40, 60); sol.castShadow = true;
+  const [ax, ay, az] = lista(v.alvo); sol.position.set(ax - 80, ay + 40, az + 60); sol.castShadow = true;
   sol.shadow.mapSize.set(2048, 2048);
-  Object.assign(sol.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, far: 300 });
+  const lado = v.longe ? 140 : 60; Object.assign(sol.shadow.camera, { left: -lado, right: lado, top: lado, bottom: -lado, far: 500 });
+  sol.shadow.mapSize.set(v.longe ? 4096 : 2048, v.longe ? 4096 : 2048);
   sol.target.position.set(...v.alvo); cena.add(sol, sol.target);
 }
 for (const l of lista(v.luzes)) {
@@ -43,7 +46,7 @@ function geometria(p) {
   if (p.s === 'Wedge') {
     const s = new THREE.Shape(); s.moveTo(-z / 2, -y / 2); s.lineTo(z / 2, -y / 2); s.lineTo(z / 2, y / 2); s.lineTo(-z / 2, -y / 2);
     const g = new THREE.ExtrudeGeometry(s, { depth: x, bevelEnabled: false });
-    g.translate(0, 0, -x / 2); g.rotateY(Math.PI / 2); return g;
+    g.translate(0, 0, -x / 2); g.rotateY(-Math.PI / 2); return g;
   }
   return new THREE.BoxGeometry(x, y, z);
 }
@@ -68,9 +71,9 @@ for (const p of lista(v.partes)) {
 let camera;
 if (v.orto) {
   const a = v.orto;
-  camera = new THREE.OrthographicCamera(-a * W / H, a * W / H, a, -a, 0.1, 600);
-  camera.up.set(0, 0, -1);
-} else camera = new THREE.PerspectiveCamera(70, W / H, 0.1, 600);
+  camera = new THREE.OrthographicCamera(-a * W / H, a * W / H, a, -a, 0.1, 900);
+  camera.up.set(0, v.frente ? 1 : 0, v.frente ? 0 : -1);
+} else camera = new THREE.PerspectiveCamera(70, W / H, 0.1, 900);
 camera.position.set(...lista(v.olho)); camera.lookAt(...lista(v.alvo));
 renderer.render(cena, camera);
 window.__pronto = true;

@@ -333,7 +333,7 @@ for _, nome in {
 	"CharacterAdded", "CharacterRemoving", "PlayerAdded", "PlayerRemoving", "InputBegan", "InputEnded", "InputChanged", "RenderStepped",
 	"Heartbeat", "Stepped", "PreSimulation", "PostSimulation", "PreRender", "OnClientEvent", "OnServerEvent", "ChildAdded", "ChildRemoved",
 	"DescendantAdded", "DescendantRemoving", "Loaded", "Died", "AncestryChanged", "Destroying", "Ended", "Played", "FocusLost", "PromptTriggered",
-	"PromptShown", "PromptHidden", "Touched", "TouchEnded", "StateChanged", "Running", "Seated", "MoveToFinished",
+	"PromptShown", "PromptHidden", "Touched", "TouchEnded", "StateChanged", "Running", "Seated", "MoveToFinished", "Equipped", "Unequipped",
 } do
 	EVENTOS[nome] = true
 end
@@ -692,6 +692,12 @@ especial("Player", {
 	Kick = function(self, msg)
 		rawget(self, INTERNO).expulso = msg or ""
 	end,
+	-- Mouse de mentira: o teste muda mouse.Hit para mirar.
+	GetMouse = function(self)
+		local d = rawget(self, INTERNO)
+		d.mouse = d.mouse or { Hit = roblox.CFrame.new(), Origin = roblox.CFrame.new(), Target = nil }
+		return d.mouse
+	end,
 })
 
 -- =====================================================================================================
@@ -870,6 +876,14 @@ especial("Players", {
 		end
 		return nil
 	end,
+	GetPlayerFromCharacter = function(self, modelo)
+		for _, p in self:GetPlayers() do
+			if modelo ~= nil and p.Character == modelo then
+				return p
+			end
+		end
+		return nil
+	end,
 })
 especial("TweenService", { Create = criarTween })
 local sinaisTag = {}
@@ -915,6 +929,84 @@ especial("Workspace", {
 		for i, p in partes do
 			p.CFrame = quadros[i]
 		end
+	end,
+	-- Raio contra as peças do Workspace (CanQuery), com o filtro de RaycastParams. Peças são caixas orientadas;
+	-- bolas são esferas. Como no Roblox, um raio que começa dentro de uma peça não acerta essa peça.
+	Raycast = function(self, origem, direcao, params)
+		local comprimento = direcao.Magnitude
+		if comprimento < 1e-9 then
+			return nil
+		end
+		local dir = direcao / comprimento
+		local filtro = params and params.FilterDescendantsInstances or {}
+		local incluir = params ~= nil and params.FilterType == Enum.RaycastFilterType.Include
+		local function noFiltro(p)
+			for _, x in filtro do
+				if p == x or p:IsDescendantOf(x) then
+					return true
+				end
+			end
+			return false
+		end
+		local melhor, melhorT, melhorNormal = nil, math.huge, nil
+		for _, p in self:GetDescendants() do
+			if p:IsA("BasePart") and p.CanQuery ~= false then
+				local marcado = noFiltro(p)
+				if (incluir and marcado) or (not incluir and not marcado) then
+					local cf, meia = p.CFrame, p.Size / 2
+					local o = cf:PointToObjectSpace(origem)
+					local v = cf:VectorToObjectSpace(dir)
+					local t, normal = nil, nil
+					if p:IsA("Part") and p.Shape == Enum.PartType.Ball then
+						local r = math.min(meia.X, meia.Y, meia.Z)
+						local b = o:Dot(v)
+						local c = o:Dot(o) - r * r
+						local disc = b * b - c
+						if c > 0 and disc >= 0 then
+							local t0 = -b - math.sqrt(disc)
+							if t0 >= 0 then
+								t = t0
+								normal = (o + v * t0).Unit
+							end
+						end
+					else
+						local tmin, tmax, eixoMin, sinalMin = -math.huge, math.huge, nil, 0
+						local ok = true
+						for _, eixo in { "X", "Y", "Z" } do
+							local oo, vv, ss = o[eixo], v[eixo], meia[eixo]
+							if math.abs(vv) < 1e-12 then
+								if oo < -ss or oo > ss then
+									ok = false
+								end
+							else
+								local t1, t2 = (-ss - oo) / vv, (ss - oo) / vv
+								local s1 = -1
+								if t1 > t2 then
+									t1, t2 = t2, t1
+									s1 = 1
+								end
+								if t1 > tmin then
+									tmin, eixoMin, sinalMin = t1, eixo, s1
+								end
+								tmax = math.min(tmax, t2)
+							end
+						end
+						if ok and eixoMin and tmin >= 0 and tmin <= tmax then
+							t = tmin
+							normal = roblox.Vector3.new(if eixoMin == "X" then sinalMin else 0, if eixoMin == "Y" then sinalMin else 0,
+								if eixoMin == "Z" then sinalMin else 0)
+						end
+					end
+					if t and t <= comprimento and t < melhorT then
+						melhor, melhorT, melhorNormal = p, t, cf:VectorToWorldSpace(normal)
+					end
+				end
+			end
+		end
+		if not melhor then
+			return nil
+		end
+		return { Instance = melhor, Position = origem + dir * melhorT, Normal = melhorNormal, Distance = melhorT, Material = melhor.Material }
 	end,
 })
 especial("StarterGui", {
@@ -971,7 +1063,7 @@ end
 -- Scripts e módulos dos arquivos
 -- =====================================================================================================
 local Random = {}
-function Random.new(semente: number?)
+function Random.new(_semente: number?)
 	local gerador = {}
 	function gerador:NextNumber(a: number?, b: number?)
 		a, b = a or 0, b or 1
@@ -1045,7 +1137,15 @@ base = {
 	UDim = roblox.UDim, UDim2 = roblox.UDim2, Vector2 = roblox.Vector2, Vector3 = roblox.Vector3, CFrame = roblox.CFrame,
 	Font = roblox.Font, Rect = roblox.Rect, BrickColor = roblox.BrickColor, PhysicalProperties = roblox.PhysicalProperties,
 	newproxy = newproxy,
+	RaycastParams = {
+		new = function()
+			return { FilterType = Enum.RaycastFilterType.Exclude, FilterDescendantsInstances = {}, IgnoreWater = false, CollisionGroup = "Default",
+				RespectCanCollide = false }
+		end,
+	},
 }
+
+Mundo.exigir = exigir
 
 -- Cria um ModuleScript ligado a um arquivo. O arquivo é lido já (fs.readFile do Lune pausa o fio, e os fios do
 -- simulador não são do Lune).

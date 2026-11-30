@@ -1,7 +1,6 @@
 --!strict
 -- Palco de votação: pisar num botão vota no mapa daquele lugar (o voto fica até a votação acabar). O quadro de
 -- status e as placas mostram fase, tempo e votos; o cliente lê os mesmos dados nos atributos de LobbyRemotos.
--- Enquanto os mapas da partida não existem, o mapa vencedor é anunciado e o ciclo recomeça.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -81,8 +80,10 @@ function Rodada.iniciar(ctx)
 			escrever(quadro, "Intermissão  " .. relogio(resto), falta)
 		elseif fase == "anuncio" then
 			escrever(quadro, "Mapa escolhido", Config.Maps[vencedor] or "")
+		elseif fase == "partida" then
+			escrever(quadro, (Config.Maps[vencedor] or "Partida") .. "  " .. relogio(resto), "Partida em andamento")
 		else
-			escrever(quadro, Config.Maps[vencedor] or "Partida", "Os mapas da partida ainda estão em construção")
+			escrever(quadro, "Fim da rodada", "A próxima começa já")
 		end
 		remotos:SetAttribute("Fase", fase)
 		remotos:SetAttribute("FaseFim", workspace:GetServerTimeNow() + resto)
@@ -108,7 +109,6 @@ function Rodada.iniciar(ctx)
 			return
 		end
 		acumulado = 0
-		local agora = os.clock()
 		if fase == "intermissao" then
 			for _, player in Players:GetPlayers() do
 				local raiz = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -123,32 +123,66 @@ function Rodada.iniciar(ctx)
 				end
 			end
 		end
-		if agora >= fim then
-			if fase == "intermissao" then
-				local total = contagem()
-				local maior, empatados = -1, {}
-				for slot = 1, #Config.Maps do
-					if total[slot] > maior then
-						maior, empatados = total[slot], { slot }
-					elseif total[slot] == maior then
-						table.insert(empatados, slot)
-					end
-				end
-				vencedor = empatados[math.random(1, #empatados)]
-				fase, fim = "anuncio", agora + Config.Rodada.anuncio
-				ctx.avisarTodos("rodada", { fase = "anuncio", mapa = Config.Maps[vencedor] })
-			elseif fase == "anuncio" then
-				fase, fim = "partida", agora + Config.Rodada.partida
-			else
-				table.clear(votos)
-				vencedor = 0
-				fase, fim = "intermissao", agora + Config.Rodada.intermissao
-			end
-			publicadoEm = 0
-		end
+		local agora = os.clock()
 		if agora - publicadoEm >= 1 then
 			publicadoEm = agora
 			publicar()
+		end
+	end)
+
+	local function escolher(): number
+		local total = contagem()
+		local maior, empatados = -1, {}
+		for slot = 1, #Config.Maps do
+			if total[slot] > maior then
+				maior, empatados = total[slot], { slot }
+			elseif total[slot] == maior then
+				table.insert(empatados, slot)
+			end
+		end
+		return empatados[math.random(1, #empatados)]
+	end
+	local function esperar(ate: number)
+		while os.clock() < ate do
+			task.wait(0.25)
+		end
+	end
+
+	-- Ciclo: intermissão (votação) -> anúncio (o mapa é copiado) -> partida -> resultado -> intermissão.
+	task.spawn(function()
+		while true do
+			table.clear(votos)
+			vencedor = 0
+			fase, fim = "intermissao", os.clock() + Config.Rodada.intermissao
+			publicar()
+			esperar(fim)
+			if #Players:GetPlayers() == 0 then
+				continue
+			end
+			vencedor = escolher()
+			local treino = #Players:GetPlayers() < Config.Rodada.minimoJogadores
+			fase, fim = "anuncio", os.clock() + Config.Rodada.anuncio
+			ctx.avisarTodos("rodada", { fase = "anuncio", mapa = Config.Maps[vencedor], treino = treino })
+			publicar()
+			local ok, pronto = pcall(ctx.Partida.preparar, vencedor)
+			esperar(fim)
+			if ok and pronto then
+				fase, fim = "partida", os.clock() + Config.Partida.duracao
+				publicar()
+				local certo, erro = pcall(ctx.Partida.rodar, vencedor, function(novoFim: number)
+					fim = novoFim
+					publicar()
+				end)
+				if not certo then
+					warn("[Lobby] a partida falhou:", erro)
+				end
+				fase, fim = "resultados", os.clock() + Config.Rodada.resultados
+				publicar()
+				esperar(fim)
+			else
+				warn("[Lobby] não deu para preparar o mapa:", pronto)
+			end
+			pcall(ctx.Partida.limpar)
 		end
 	end)
 	publicar()
