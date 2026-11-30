@@ -118,6 +118,11 @@ function Dados.iniciar(ctx)
 		end
 	end)
 
+	-- O cliente pede o estado quando a interface fica pronta (o primeiro aviso pode ter chegado antes).
+	ctx.registrar("sincronizar", function(player: Player)
+		Dados.enviar(player)
+	end)
+
 	ctx.registrar("equipar", function(player: Player, id: any)
 		local data = Dados.de(player)
 		local item = type(id) == "string" and Itens.POR_ID[id] or nil

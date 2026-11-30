@@ -1,0 +1,418 @@
+--!nonstrict
+-- Roda o cliente do lobby (src/client/LobbyUI.client.luau) no simulador: chegam os avisos do servidor, os botões são
+-- tocados e confere-se o que o cliente pede de volta. Uso (da pasta mm2lobby):
+--   lune run tools/sim/cliente_test.luau                 -> só os testes
+--   lune run tools/sim/cliente_test.luau --fotos <pasta> -> também grava as cenas (render com tools/ui_preview/render.cjs)
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
+local Mundo = require("./mundo")
+local Exportador = require("../ui_preview/exportador")(roblox)
+
+local Vector3, CFrame = roblox.Vector3, roblox.CFrame
+local novo = Mundo.novo
+local jogo = Mundo.jogo
+local Players = jogo:GetService("Players")
+local RS = jogo:GetService("ReplicatedStorage")
+local pastaFotos = if process.args[1] == "--fotos" then process.args[2] else nil
+math.randomseed(7)
+
+-- =====================================================================================================
+-- Montagem: as mesmas pastas que tools/build_place.luau cria no lugar.
+-- =====================================================================================================
+local function pasta(pai, nome)
+	local f = novo("Folder", pai)
+	f.Name = nome
+	return f
+end
+local shared = pasta(RS, "Shared")
+local pastaUI = pasta(shared, "StudUI")
+Mundo.modulo(pastaUI, "StudUI", "src/shared/StudUI/StudUI.luau")
+Mundo.modulo(pastaUI, "StudMotion", "src/shared/StudUI/StudMotion.luau")
+Mundo.modulo(pastaUI, "CheckUIIcons", "src/shared/StudUI/CheckUIIcons.luau")
+local config = pasta(shared, "Config")
+Mundo.modulo(config, "LobbyConfig", "src/shared/LobbyConfig.luau")
+Mundo.modulo(config, "Itens", "src/shared/Itens.luau")
+Mundo.modulo(pasta(shared, "Modules"), "Modelos", "src/shared/Modelos.luau")
+
+local remotos = pasta(RS, "LobbyRemotos")
+local acao = novo("RemoteEvent", remotos)
+acao.Name = "Acao"
+local aviso = novo("RemoteEvent", remotos)
+aviso.Name = "Aviso"
+remotos:SetAttribute("Fase", "intermissao")
+remotos:SetAttribute("FaseFim", Mundo.EPOCA + 25)
+remotos:SetAttribute("Votos", "0,0,0")
+remotos:SetAttribute("Mapa", "")
+remotos:SetAttribute("Jogadores", 2)
+
+local function jogador(nome: string, exibido: string, id: number)
+	local p = novo("Player")
+	p.Name = nome
+	local d = Mundo.interno(p)
+	d.props.DisplayName, d.props.UserId = exibido, id
+	p.Parent = Players
+	return p
+end
+local eu = jogador("kaique_dev", "Kaique", 111)
+Players.LocalPlayer = eu
+local playerGui = novo("PlayerGui", eu)
+playerGui.Name = "PlayerGui"
+local playerScripts = novo("PlayerScripts", eu)
+playerScripts.Name = "PlayerScripts"
+
+-- Personagem R15 simples (o bastante para a tirolesa).
+local personagem = novo("Model", Mundo.workspace)
+personagem.Name = "Kaique"
+local raiz = novo("Part", personagem)
+raiz.Name = "HumanoidRootPart"
+raiz.CFrame = CFrame.new(0, 3, 0)
+personagem.PrimaryPart = raiz
+local humanoide = novo("Humanoid", personagem)
+local tronco = novo("Part", personagem)
+tronco.Name = "UpperTorso"
+tronco.CFrame = CFrame.new(0, 3.7, 0)
+local ombros = {}
+for _, lado in { "Right", "Left" } do
+	local braco = novo("Part", personagem)
+	braco.Name = lado .. "UpperArm"
+	local ombro = novo("Motor6D", braco)
+	ombro.Name = lado .. "Shoulder"
+	ombro.Part0, ombro.Part1 = tronco, braco
+	ombro.C0 = CFrame.new(if lado == "Right" then 1 else -1, 0.5, 0)
+	table.insert(ombros, ombro)
+end
+eu.Character = personagem
+
+-- =====================================================================================================
+-- Ajudantes
+-- =====================================================================================================
+local falhas = {}
+local function confere(ok: any, texto: string)
+	if ok then
+		print("  ok  " .. texto)
+	else
+		print("FALHOU " .. texto)
+		table.insert(falhas, texto)
+	end
+end
+local function ultimo(nome: string)
+	for i = #Mundo.pedidos, 1, -1 do
+		local p = Mundo.pedidos[i]
+		if p.args[1] == nome then
+			return p.args, i
+		end
+	end
+	return nil
+end
+local function pediu(nome: string, ...)
+	local args = ultimo(nome)
+	if not args then
+		return false
+	end
+	local esperado = table.pack(...)
+	for i = 1, esperado.n do
+		if args[i + 1] ~= esperado[i] then
+			return false
+		end
+	end
+	return true
+end
+local function avisar(tipo: string, dados)
+	aviso.OnClientEvent:Fire(tipo, dados)
+end
+local function gui(nome: string)
+	return playerGui:FindFirstChild(nome)
+end
+local function achar(raizBusca, caminho: string)
+	local r = Mundo.achar(raizBusca, caminho)
+	assert(r, "não achei " .. caminho)
+	return r
+end
+local function texto(rotulo): string
+	return if rotulo then rotulo.Text else ""
+end
+local function janelaAberta(nome: string): boolean
+	local g = gui(nome)
+	local f = g and g:FindFirstChild("Fenetre")
+	return f ~= nil and f.Visible
+end
+
+local cenas = {}
+local function foto(nome: string)
+	if not pastaFotos then
+		return
+	end
+	local vp = Mundo.camera.ViewportSize
+	local raizCena = { class = "Frame", name = "Tela", children = {}, strokes = {} }
+	local guis = {}
+	for _, g in playerGui:GetChildren() do
+		if g:IsA("ScreenGui") and g.Enabled then
+			table.insert(guis, g)
+		end
+	end
+	table.sort(guis, function(a, b)
+		return a.DisplayOrder < b.DisplayOrder
+	end)
+	for _, g in guis do
+		local n = Exportador.exportar(g)
+		n.size, n.pos, n.anchor, n.rot, n.z, n.visible, n.order = { 1, 0, 1, 0 }, { 0, 0, 0, 0 }, { 0, 0 }, 0, g.DisplayOrder, true, 0
+		n.bg, n.bgT, n.clip = { 0, 0, 0 }, 1, false
+		table.insert(raizCena.children, n)
+	end
+	local blur = jogo:GetService("Lighting"):FindFirstChild("Flou_Menu")
+	table.insert(cenas, { nome = nome, w = vp.X, h = vp.Y, janela = blur ~= nil and blur.Size > 1, root = raizCena })
+end
+
+-- =====================================================================================================
+-- Roteiro
+-- =====================================================================================================
+print("== abre o cliente")
+Mundo.tela(844, 390)
+Mundo.rodar("LocalScript", playerScripts, "LobbyUI", "src/client/LobbyUI.client.luau", { Telas = "src/client/Telas.luau" })
+Mundo.avancar(0.5)
+confere(pediu("sincronizar"), "pede o estado ao servidor quando abre")
+for _, nome in { "LobbyHUD", "LobbyAvisos", "MenuBaus", "MenuItens", "MenuDiaria", "MenuSegredos", "MenuJogadores", "MenuTroca", "LobbyRoleta" } do
+	confere(gui(nome) ~= nil, "tela " .. nome .. " criada")
+end
+local hud = gui("LobbyHUD")
+
+print("== estado do jogador")
+local inventario = { faca_lua = 1, arma_rubi = 1, faca_prisma = 1, faca_prata = 2, arma_ouro = 1, faca_navalha = 3, arma_duelo = 1, faca_corvo = 1 }
+local function estado(extra)
+	local e = {
+		moedas = 1250, inventario = table.clone(inventario), equipado = { faca = "faca_lua", arma = "arma_ouro" }, segredos = { estante = true },
+		obby = { melhor = 0, premioEm = 0 }, diaria = { em = Mundo.EPOCA - 21 * 3600, sequencia = 2 }, stats = {},
+	}
+	for k, v in extra or {} do
+		e[k] = v
+	end
+	avisar("estado", e)
+end
+estado()
+Mundo.avancar(1)
+confere(texto(achar(hud, "HudArgent/Moedas/Valor")) == "1.250", "moedas no HUD: 1.250")
+confere(achar(hud, "MenuGauche/Diaria/Nouveau").Visible, "selo da diária aparece (passaram 21 h)")
+confere(string.find(texto(achar(hud, "BarraHaut/Status/Texte")), "Intermissão", 1, true), "status mostra a intermissão")
+foto("sim_hud")
+
+print("== loja de baús")
+Mundo.clicar(achar(hud, "MenuGauche/Baus"))
+Mundo.avancar(0.6)
+confere(janelaAberta("MenuBaus"), "loja abriu")
+confere(hud.Enabled == false, "HUD some enquanto o menu está aberto")
+local loja = gui("MenuBaus")
+confere(string.find(texto(achar(loja, "Fenetre/Entete/Saldo/Texte")), "1.250", 1, true), "saldo na loja: 1.250")
+foto("sim_loja")
+local antes = #Mundo.pedidos
+Mundo.clicar(achar(loja, "Fenetre/Corps/Liste/Carte_prisma/Abrir"))
+Mundo.avancar(0.2)
+confere(#Mundo.pedidos == antes, "sem moedas para o Baú Prisma: não pede nada ao servidor")
+Mundo.clicar(achar(loja, "Fenetre/Corps/Liste/Carte_lendario/Abrir"))
+confere(pediu("abrirBau", "lendario"), "pede para abrir o Baú Lendário")
+
+print("== roleta e revelação")
+avisar("bau", { bau = "lendario", item = "faca_prisma", quantidade = 2 })
+inventario.faca_prisma = 2
+estado({ moedas = 50 })
+Mundo.avancar(2.2)
+confere(not janelaAberta("MenuBaus"), "loja fecha quando a roleta começa")
+confere(gui("LobbyRoleta"):FindFirstChild("Roleta") ~= nil, "roleta girando")
+foto("sim_roleta")
+Mundo.avancar(5)
+local roleta = gui("LobbyRoleta")
+confere(roleta:FindFirstChild("Recompense") ~= nil, "revelação do item aparece")
+foto("sim_revelacao")
+Mundo.clicar(achar(roleta, "Recompense/Equipar"))
+confere(pediu("equipar", "faca_prisma"), "Equipar pede o item ganho")
+Mundo.avancar(0.5)
+confere(roleta:FindFirstChild("Recompense") == nil, "revelação fecha")
+confere(hud.Enabled, "HUD volta")
+
+print("== inventário")
+estado({ moedas = 50, equipado = { faca = "faca_prisma", arma = "arma_ouro" } })
+Mundo.clicar(achar(hud, "MenuGauche/Inventario"))
+Mundo.avancar(0.6)
+local itens = gui("MenuItens")
+confere(janelaAberta("MenuItens"), "inventário abriu")
+local grade = achar(itens, "Fenetre/Corps/Liste")
+local primeiro
+for _, slot in grade:GetChildren() do
+	if slot:IsA("GuiObject") and (not primeiro or slot.LayoutOrder < primeiro.LayoutOrder) then
+		primeiro = slot
+	end
+end
+confere(primeiro and primeiro.Name == "Case_faca_prisma", "item equipado vem primeiro")
+foto("sim_itens")
+Mundo.clicar(achar(grade, "Case_arma_rubi"))
+confere(pediu("equipar", "arma_rubi"), "tocar num item pede para equipar")
+Mundo.clicar(achar(itens, "Fenetre/Onglets/Facas"))
+Mundo.avancar(0.3)
+local soFacas = true
+for _, slot in grade:GetChildren() do
+	if slot:IsA("GuiObject") and string.find(slot.Name, "arma_", 1, true) then
+		soFacas = false
+	end
+end
+confere(soFacas, "aba Facas só mostra facas")
+Mundo.clicar(achar(itens, "Fenetre/Entete/Fermer"))
+Mundo.avancar(0.5)
+confere(not janelaAberta("MenuItens"), "X fecha o inventário")
+
+print("== pedido de troca e troca")
+jogador("julia_detetive", "Júlia", 222)
+Mundo.clicar(achar(hud, "MenuGauche/Trocas"))
+Mundo.avancar(0.6)
+local jog = gui("MenuJogadores")
+confere(achar(jog, "Fenetre/Corps/Liste"):FindFirstChild("Joueur_222") ~= nil, "lista mostra a Júlia")
+foto("sim_jogadores")
+Mundo.clicar(achar(jog, "Fenetre/Corps/Liste/Joueur_222/Pedir"))
+confere(pediu("trocaPedir", 222), "Trocar pede troca com a Júlia")
+Mundo.clicar(achar(jog, "Fenetre/Entete/Fermer"))
+Mundo.avancar(0.5)
+avisar("trocaPedido", { nome = "Júlia", userId = 222 })
+Mundo.avancar(0.5)
+local avisos = gui("LobbyAvisos")
+confere(avisos:FindFirstChild("PedidoTroca") ~= nil, "pedido de troca aparece")
+foto("sim_pedido")
+Mundo.clicar(achar(avisos, "PedidoTroca/Aceitar"))
+confere(pediu("trocaResponder", 222, true), "Aceitar responde sim")
+local function troca(voce, outro, fase, confirmarEm)
+	avisar("troca", { id = "T1", fase = fase or "montando", confirmarEm = confirmarEm or 0, voce = voce,
+		outro = { nome = "Júlia", userId = 222, itens = outro.itens, pronto = outro.pronto, confirmou = outro.confirmou } })
+end
+troca({ itens = {}, pronto = false, confirmou = false }, { itens = { arma_violeta = 1, faca_ouro = 1 }, pronto = false, confirmou = false })
+Mundo.avancar(0.6)
+local janelaTroca = gui("MenuTroca")
+confere(janelaAberta("MenuTroca"), "janela da troca abriu")
+confere(string.find(texto(achar(janelaTroca, "Fenetre/Entete/Titre")), "Júlia", 1, true), "título com o nome da Júlia")
+Mundo.clicar(achar(janelaTroca, "Fenetre/Corps/Inventario/Lista/Case_faca_prata"))
+confere(pediu("trocaItem", "T1", "faca_prata", 1), "tocar no inventário oferece o item")
+troca({ itens = { faca_prata = 1 }, pronto = true, confirmou = false }, { itens = { arma_violeta = 1, faca_ouro = 1 }, pronto = true, confirmou = false },
+	"contando", Mundo.EPOCA + Mundo.tempo() + 3)
+Mundo.avancar(0.5)
+confere(string.find(texto(achar(janelaTroca, "Fenetre/Corps/Confirmar/Texte")), "Confirmar (3)", 1, true), "Confirmar conta 3 segundos")
+foto("sim_troca")
+Mundo.clicar(achar(janelaTroca, "Fenetre/Corps/Voce/Grade/Case_faca_prata"))
+confere(pediu("trocaItem", "T1", "faca_prata", -1), "tocar no item oferecido tira da troca")
+Mundo.avancar(3)
+Mundo.clicar(achar(janelaTroca, "Fenetre/Corps/Confirmar"))
+confere(pediu("trocaConfirmar", "T1"), "Confirmar depois da contagem")
+avisar("trocaFim", { ok = true, motivo = "Troca feita!" })
+Mundo.avancar(0.7)
+confere(not janelaAberta("MenuTroca"), "janela da troca fecha no fim")
+confere(not pediu("trocaCancelar", "T1"), "fim da troca não manda cancelar")
+foto("sim_troca_feita")
+Mundo.avancar(3.5)
+
+print("== cancelar troca pelo X")
+troca({ itens = {}, pronto = false, confirmou = false }, { itens = {}, pronto = false, confirmou = false })
+avisar("troca", { id = "T2", fase = "montando", confirmarEm = 0, voce = { itens = {}, pronto = false, confirmou = false },
+	outro = { nome = "Júlia", userId = 222, itens = {}, pronto = false, confirmou = false } })
+Mundo.avancar(0.6)
+Mundo.clicar(achar(janelaTroca, "Fenetre/Entete/Fermer"))
+Mundo.avancar(0.5)
+confere(pediu("trocaCancelar", "T2"), "X da troca cancela no servidor")
+
+print("== diária")
+Mundo.clicar(achar(hud, "MenuGauche/Diaria"))
+Mundo.avancar(0.6)
+local diaria = gui("MenuDiaria")
+confere(janelaAberta("MenuDiaria"), "diária abriu")
+confere(texto(achar(diaria, "Fenetre/Corps/Jour3/Bouton/Texte")) == "PEGAR!", "dia 3 pronto para pegar")
+confere(texto(achar(diaria, "Fenetre/Corps/Jour1/Bouton/Texte")) == "PEGO", "dia 1 já pego")
+foto("sim_diaria")
+Mundo.clicar(achar(diaria, "Fenetre/Corps/Jour3/Bouton"))
+confere(pediu("diaria"), "PEGAR! pede a recompensa")
+avisar("moedas", { quantia = 140, motivo = "Recompensa diária, dia 3" })
+estado({ moedas = 190, diaria = { em = Mundo.EPOCA + Mundo.tempo(), sequencia = 3 } })
+Mundo.avancar(0.8)
+confere(not janelaAberta("MenuDiaria"), "diária fecha depois de pegar")
+confere(not achar(hud, "MenuGauche/Diaria/Nouveau").Visible, "selo da diária some")
+foto("sim_diaria_ganha")
+Mundo.avancar(3.5)
+
+print("== segredos")
+avisar("segredo", { id = "campanario", nome = "Mirante do campanário", premio = 100 })
+estado({ moedas = 290, segredos = { estante = true, campanario = true } })
+Mundo.avancar(0.6)
+foto("sim_segredo")
+Mundo.avancar(3.5)
+Mundo.clicar(achar(hud, "MenuGauche/Segredos"))
+Mundo.avancar(0.6)
+local seg = gui("MenuSegredos")
+confere(string.find(texto(achar(seg, "Fenetre/Entete/Contagem/Texte")), "2 de 3", 1, true), "segredos: 2 de 3")
+foto("sim_segredos")
+Mundo.clicar(achar(seg, "Fenetre/Entete/Fermer"))
+Mundo.avancar(0.5)
+
+print("== obby, voto e avisos")
+avisar("obby", { fase = "inicio", total = 12 })
+Mundo.avancar(3)
+avisar("obby", { fase = "etapa", etapa = 4, total = 12 })
+avisar("voto", { slot = 2, mapa = "Expresso Meia-Noite" })
+avisar("toast", { texto = "Faltam 300 moedas para o Baú Prisma.", tipo = "erro" })
+Mundo.avancar(0.5)
+confere(achar(hud, "BarraHaut/Obby").Visible, "cronômetro do obby aparece")
+confere(string.find(texto(achar(hud, "BarraHaut/Obby/Texte")), "etapa 4/12", 1, true), "obby na etapa 4/12")
+confere(string.find(texto(achar(hud, "BarraHaut/Voto/Texte")), "Expresso", 1, true), "voto aparece no HUD")
+foto("sim_obby")
+avisar("obby", { fase = "fim", tempo = 41.7, melhor = 41.7, recorde = true, premio = 25 })
+Mundo.avancar(0.6)
+confere(not achar(hud, "BarraHaut/Obby").Visible, "cronômetro some no fim do obby")
+foto("sim_obby_fim")
+Mundo.avancar(3.5)
+
+print("== elevador (cortina) e tirolesa")
+avisar("fade", { texto = "O elevador range até o alto da torre…", duracao = 1.6 })
+Mundo.avancar(0.5)
+local cortina = achar(gui("LobbyAvisos"), "Cortina")
+confere(cortina.Visible and cortina.BackgroundTransparency < 0.05, "tela escurece")
+foto("sim_cortina")
+Mundo.avancar(2.5)
+confere(not cortina.Visible, "tela volta")
+avisar("tirolesa", { de = Vector3.new(0, 72.5, -79.6), ate = Vector3.new(0, 8.6, -30), duracao = 4.6 })
+Mundo.avancar(0.3)
+local alinhar = raiz:FindFirstChildOfClass("AlignPosition")
+confere(alinhar ~= nil, "tirolesa prende o personagem na corda")
+confere(humanoide.PlatformStand == true, "personagem fica pendurado (PlatformStand)")
+confere(ombros[1].Transform ~= CFrame.identity, "braços sobem para segurar a barra")
+confere(Mundo.workspace:FindFirstChild("Roldana") ~= nil, "roldana aparece na corda")
+Mundo.avancar(5)
+confere(raiz:FindFirstChildOfClass("AlignPosition") == nil, "solta no fim da corda")
+confere(humanoide.PlatformStand == false, "volta a andar")
+confere(ombros[1].Transform == CFrame.identity, "braços voltam ao normal")
+
+print("== anúncio do mapa e tela de computador")
+remotos:SetAttribute("Fase", "anuncio")
+remotos:SetAttribute("Mapa", "Expresso Meia-Noite")
+remotos:SetAttribute("FaseFim", Mundo.EPOCA + Mundo.tempo() + 6)
+avisar("rodada", { fase = "anuncio", mapa = "Expresso Meia-Noite" })
+Mundo.tela(1280, 720)
+Mundo.avancar(0.6)
+confere(string.find(texto(achar(hud, "BarraHaut/Voto/Texte")), "Próximo mapa", 1, true), "HUD mostra o próximo mapa")
+foto("sim_hud_pc")
+Mundo.avancar(4)
+
+print("== resultado")
+confere(#Mundo.erros == 0, string.format("nenhum erro nos scripts (%d)", #Mundo.erros))
+confere(#Mundo.avisos == 0, string.format("nenhum warn (%d)", #Mundo.avisos))
+if pastaFotos then
+	fs.writeDir(pastaFotos)
+	for _, c in cenas do
+		fs.writeFile(pastaFotos .. "/" .. c.nome .. ".json", serde.encode("json", c))
+	end
+	local lista = {}
+	for numero in Exportador.imagens do
+		table.insert(lista, numero)
+	end
+	table.sort(lista)
+	fs.writeFile(pastaFotos .. "/imagens.json", serde.encode("json", lista))
+	print(string.format("%d cenas gravadas em %s", #cenas, pastaFotos))
+end
+if #falhas > 0 then
+	print(string.format("%d falha(s)", #falhas))
+	process.exit(1)
+end
+print("tudo certo")
