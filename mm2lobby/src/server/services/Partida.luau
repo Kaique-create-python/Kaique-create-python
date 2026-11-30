@@ -338,16 +338,25 @@ function Partida.iniciar(ctx)
 		local item = Itens.POR_ID[tool:GetAttribute("Item") :: string] or Itens.POR_ID[Itens.PADRAO.faca]
 		local faca = Modelos.criar(item)
 		faca.Name = "FacaLancada"
-		local partes = {}
+		-- Tudo soldado na peça do centro: mover só ela manda um CFrame por quadro, não um por peça da faca.
+		local centroFaca = faca.PrimaryPart :: BasePart
 		for _, p in faca:GetDescendants() do
 			if p:IsA("BasePart") then
-				p.Anchored = true
 				p.CanCollide = false
 				p.CanQuery = false
 				p.CanTouch = false
-				table.insert(partes, { p, p.CFrame })
+				p.CastShadow = false
+				if p ~= centroFaca then
+					p.Anchored = false
+					p.Massless = true
+					local solda = Instance.new("WeldConstraint")
+					solda.Part0 = centroFaca
+					solda.Part1 = p
+					solda.Parent = p
+				end
 			end
 		end
+		centroFaca.Anchored = true
 		faca.Parent = e.mapa or workspace
 		local pos = raiz.Position + Vector3.new(0, 1.2, 0) + direcao * 2
 		local percorrido = 0
@@ -355,9 +364,7 @@ function Partida.iniciar(ctx)
 		local giro = 0
 		local conexao: RBXScriptConnection
 		local function pousar(cf: CFrame)
-			for _, par in partes do
-				par[1].CFrame = cf * par[2]
-			end
+			centroFaca.CFrame = cf
 		end
 		conexao = RunService.Heartbeat:Connect(function(dt)
 			if estado ~= e or e.acabou then
