@@ -18,28 +18,37 @@ local function confere(ok: any, texto: string)
 		table.insert(falhas, texto)
 	end
 end
+-- Como a replicação do Roblox: a peça chega já com nome, tamanho e posição.
 local function parte(pai, nome, tamanho, cf, material)
-	local p = novo("Part", pai)
+	local p = novo("Part")
 	p.Name, p.Size, p.CFrame, p.Anchored = nome, tamanho, cf, true
 	if material then
 		p.Material = material
 	end
+	p.Parent = pai
 	return p
 end
 
+-- Como no Roblox de verdade: o script do jogador começa com o mapa ainda chegando.
+Mundo.carregado = false
 local lobby = novo("Model", Mundo.workspace)
 lobby.Name = "Lobby"
 parte(lobby, "GroundSouth", Vector3.new(100, 2, 100), CFrame.new(0, -1, 0))
-local area = parte(lobby, "Area", Vector3.new(8, 0.2, 6), CFrame.new(10, -0.1, 0))
-area.Transparency = 1
-area:AddTag("Lobby_Poca")
-area:SetAttribute("Plano", 0)
-parte(lobby, "LampPostLower", Vector3.new(0.9, 8, 0.9), CFrame.new(16, 5, 2), roblox.Enum.Material.Metal)
-local chama = parte(lobby, "GasMantleFlame", Vector3.new(1, 0.8, 0.8), CFrame.new(16, 12, 2), roblox.Enum.Material.Neon)
-local luz = novo("PointLight", chama)
-luz.Brightness = 2
-chama:AddTag("Lobby_Chama")
-parte(lobby, "Folha", Vector3.new(0.5, 0.04, 0.3), CFrame.new(12, 0.1, 1))
+local area, chama, luz
+local function chegaMapa()
+	area = novo("Part")
+	area.Name, area.Size, area.CFrame, area.Anchored, area.Transparency = "Area", Vector3.new(8, 0.2, 6), CFrame.new(10, -0.1, 0), true, 1
+	area:SetAttribute("Plano", 0)
+	area.Parent = lobby
+	area:AddTag("Lobby_Poca")
+	chama = novo("Part")
+	chama.Name, chama.Size, chama.CFrame, chama.Material = "GasMantleFlame", Vector3.new(1, 0.8, 0.8), CFrame.new(16, 12, 2), roblox.Enum.Material.Neon
+	luz = novo("PointLight", chama)
+	luz.Brightness = 2
+	chama.Parent = lobby
+	chama:AddTag("Lobby_Chama")
+	parte(lobby, "Folha", Vector3.new(0.5, 0.04, 0.3), CFrame.new(12, 0.1, 1))
+end
 
 local eu = novo("Player")
 eu.Name = "kaique_dev"
@@ -56,6 +65,13 @@ eu.Character = personagem
 Mundo.camera.CFrame = CFrame.new(0, 8, 12)
 
 Mundo.rodar("LocalScript", novo("PlayerScripts", eu), "Ambiente", "src/client/Ambiente.client.luau")
+Mundo.avancar(0.3)
+chegaMapa() -- a poça e a chama chegam depois do script começar
+Mundo.carregado = true
+jogo.Loaded:Fire()
+Mundo.avancar(0.3)
+-- E o poste da lanterna só chega depois do jogo "carregado" (como peças que chegam por último).
+parte(lobby, "LampPostLower", Vector3.new(0.9, 8, 0.9), CFrame.new(16, 5, 2), roblox.Enum.Material.Metal)
 Mundo.avancar(1)
 
 local espelho = Mundo.camera:FindFirstChild("ReflexosDasPocas")

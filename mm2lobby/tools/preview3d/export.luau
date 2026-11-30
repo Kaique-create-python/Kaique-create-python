@@ -18,7 +18,19 @@ local VISTAS = {
 	{ nome = "poca_calcada", olho = Vector3.new(24, 4, 10), alvo = Vector3.new(34, 1.5, -2), raio = 60 },
 	{ nome = "lanterna", olho = Vector3.new(27, 11, -16), alvo = Vector3.new(22, 11.5, -22), raio = 22 },
 	{ nome = "tunel", olho = Vector3.new(-26, -10.5, -75), alvo = Vector3.new(0, -10.5, -75), raio = 40 },
+	-- Planta vista de cima (sem reflexos), poças em azul para conferir onde ficaram.
+	{ nome = "planta", olho = Vector3.new(0, 150, 10), alvo = Vector3.new(0, 0, 10), raio = 110, orto = 75, planta = true },
 }
+local so = process.args[2]
+if so then
+	local filtradas = {}
+	for _, v in VISTAS do
+		if string.find(so, v.nome, 1, true) then
+			table.insert(filtradas, v)
+		end
+	end
+	VISTAS = filtradas
+end
 
 local function cor(c)
 	return { math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5) }
@@ -64,14 +76,20 @@ for _, v in VISTAS do
 	local partes = {}
 	for _, p in todas do
 		local pos = p.CFrame.Position
-		if (pos - v.alvo).Magnitude < v.raio + p.Size.Magnitude / 2 then
-			table.insert(partes, registro(p, p.CFrame))
+		local perto = if v.planta then math.abs(pos.X - v.alvo.X) < v.raio and math.abs(pos.Z - v.alvo.Z) < v.raio and pos.Y < 40
+			else (pos - v.alvo).Magnitude < v.raio + p.Size.Magnitude / 2
+		if perto then
+			local r = registro(p, p.CFrame)
+			if v.planta and p.Name == "Agua" then
+				r.k, r.a, r.m = { 0, 210, 255 }, 0, "Neon"
+			end
+			table.insert(partes, r)
 		end
 	end
 	-- Reflexos nas poças perto da vista.
 	local refletidas = 0
 	for _, poca in pocas do
-		if (poca.centro - v.alvo).Magnitude < v.raio then
+		if not v.planta and (poca.centro - v.alvo).Magnitude < v.raio then
 			for _, p in todas do
 				local nome = p.Name
 				if not (nome == "Agua" or nome == "Piso" or nome == "BordaMolhada" or nome == "Area" or nome == "Folha" or nome:find("^Ground")
@@ -110,7 +128,7 @@ for _, v in VISTAS do
 	end
 	fs.writeFile(saida .. "/" .. v.nome .. ".json", serde.encode("json", {
 		olho = { v.olho.X, v.olho.Y, v.olho.Z }, alvo = { v.alvo.X, v.alvo.Y, v.alvo.Z }, partes = partes, luzes = escolhidas,
-		subterraneo = v.alvo.Y < -3,
+		subterraneo = v.alvo.Y < -3, orto = v.orto,
 	}))
 	table.insert(resumo, string.format("%s: %d peças (%d refletidas), %d luzes", v.nome, #partes, refletidas, #escolhidas))
 end

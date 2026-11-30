@@ -171,7 +171,61 @@ return function(game, roblox)
 		return fileiras
 	end
 
-	local POCAS = { { 13, -29, 7, 5 }, { -16, -27, 6, 8 }, { 31, 2, 5, 6 }, { -12, 33, 8, 5 }, { 46, 22, 6, 5 }, { 49, 41, 5, 7 } }
+	-- {x, z, largura, comprimento}: no meio das quatro calçadas (longe da borda da praça da fonte e do tapete) e no
+	-- chão aberto do leste, perto do salão de trocas.
+	local POCAS = { { 3, -40, 5, 4 }, { -42, -2, 6, 5 }, { 42, 3, 5, 6 }, { 0, 33.5, 5, 4 }, { 46, 22, 6, 5 }, { 49, 41, 5, 7 } }
+	-- Confere cada poça antes de furar: nada pode encostar nela e o chão embaixo tem que ser um plano só.
+	local function caixaDe(p)
+		local cf, t = p.CFrame, p.Size
+		local _, _, _, r00, r01, r02, r10, r11, r12, r20, r21, r22 = cf:GetComponents()
+		local ex = math.abs(r00) * t.X / 2 + math.abs(r01) * t.Y / 2 + math.abs(r02) * t.Z / 2
+		local ey = math.abs(r10) * t.X / 2 + math.abs(r11) * t.Y / 2 + math.abs(r12) * t.Z / 2
+		local ez = math.abs(r20) * t.X / 2 + math.abs(r21) * t.Y / 2 + math.abs(r22) * t.Z / 2
+		local c = cf.Position
+		return c.X - ex, c.X + ex, c.Y - ey, c.Y + ey, c.Z - ez, c.Z + ez
+	end
+	for i, def in POCAS do
+		local x0, x1 = def[1] - def[3] / 2 - 0.6, def[1] + def[3] / 2 + 0.6
+		local z0, z1 = def[2] - def[4] / 2 - 0.6, def[2] + def[4] / 2 + 0.6
+		local topos = {}
+		for _, p in lobby:GetDescendants() do
+			if p:IsA("BasePart") and (p.CanCollide or p.Transparency < 1) then
+				local ax0, ax1, ay0, ay1, az0, az1 = caixaDe(p)
+				if ax1 > x0 and ax0 < x1 and az1 > z0 and az0 < z1 and ay1 > -0.5 and ay0 < 2.5 then
+					local chao = string.find(p.Name, "^Ground") or string.find(p.Name, "^Walkway")
+					if chao then
+						topos[string.format("%.2f", ay1)] = p.Name
+					else
+						error(string.format("a poça %d (%.0f, %.0f) encosta em %s", i, def[1], def[2], p:GetFullName()))
+					end
+				end
+			end
+		end
+		local n, desc = 0, {}
+		for topo, nome in topos do
+			n += 1
+			table.insert(desc, nome .. "@" .. topo)
+		end
+		local temCalcada = false
+		for _, nome in topos do
+			temCalcada = temCalcada or string.find(nome, "^Walkway") ~= nil
+		end
+		-- Em cima da calçada só pode haver a calçada (o chão de baixo dela não aparece).
+		if n > 1 and not (n == 2 and temCalcada) then
+			error(string.format("a poça %d fica entre chãos de alturas diferentes: %s", i, table.concat(desc, ", ")))
+		end
+		if temCalcada then
+			for _, p in lobby:GetDescendants() do
+				if p:IsA("BasePart") and string.find(p.Name, "^Walkway") then
+					local ax0, ax1, _, _, az0, az1 = caixaDe(p)
+					local sobre = x0 < ax1 and x1 > ax0 and z0 < az1 and z1 > az0
+					if sobre and not (x0 >= ax0 and x1 <= ax1 and z0 >= az0 and z1 <= az1) then
+						error(string.format("a poça %d passa da borda da calçada %s", i, p.Name))
+					end
+				end
+			end
+		end
+	end
 	local pocas = pasta(detalhes, "Pocas")
 	local todosBuracos, caixas = {}, {}
 	local definicoes = {}

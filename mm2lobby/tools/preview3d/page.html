@@ -65,7 +65,12 @@ for (const p of lista(v.partes)) {
   mesh.castShadow = p.a < 0.5; mesh.receiveShadow = true;
   cena.add(mesh);
 }
-const camera = new THREE.PerspectiveCamera(70, W / H, 0.1, 600);
+let camera;
+if (v.orto) {
+  const a = v.orto;
+  camera = new THREE.OrthographicCamera(-a * W / H, a * W / H, a, -a, 0.1, 600);
+  camera.up.set(0, 0, -1);
+} else camera = new THREE.PerspectiveCamera(70, W / H, 0.1, 600);
 camera.position.set(...lista(v.olho)); camera.lookAt(...lista(v.alvo));
 renderer.render(cena, camera);
 window.__pronto = true;

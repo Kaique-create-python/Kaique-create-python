@@ -10,6 +10,11 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
+-- No jogo de verdade este script começa antes de o mapa terminar de chegar: espera tudo carregar e ainda ouve
+-- o que chegar depois (poças, chamas e peças novas entram nas listas quando aparecem).
+if not game:IsLoaded() then
+	game.Loaded:Wait()
+end
 local camera = workspace.CurrentCamera
 local lobby = workspace:WaitForChild("Lobby")
 
@@ -54,16 +59,48 @@ local grade, pocas = {}, {}
 local function celula(x: number, z: number): string
 	return math.floor(x / CELULA) .. "," .. math.floor(z / CELULA)
 end
+local indexadas = {}
+local aoChegarPeca: ((BasePart) -> ())? = nil -- definido junto do reflexo
 local function indexar(item: Instance)
-	if item:IsA("BasePart") and not PULAR[item.Name] and not string.find(item.Name, "^Ground") and not string.find(item.Name, "^Walkway") then
+	if item:IsA("BasePart") and not indexadas[item] and not PULAR[item.Name] and not string.find(item.Name, "^Ground")
+		and not string.find(item.Name, "^Walkway") then
 		local chave = celula(item.Position.X, item.Position.Z)
 		grade[chave] = grade[chave] or {}
 		table.insert(grade[chave], item)
+		indexadas[item] = chave
+		if aoChegarPeca then
+			aoChegarPeca(item)
+		end
+	end
+end
+local function desindexar(item: Instance)
+	local chave = indexadas[item]
+	if chave then
+		indexadas[item] = nil
+		local lista = grade[chave]
+		local i = lista and table.find(lista, item)
+		if i then
+			table.remove(lista, i)
+		end
+	end
+end
+local function novaPoca(area: Instance)
+	if area:IsA("BasePart") and not table.find(pocas, area) then
+		table.insert(pocas, area)
 	end
 end
 for _, area in CollectionService:GetTagged("Lobby_Poca") do
-	table.insert(pocas, area)
+	novaPoca(area)
 end
+CollectionService:GetInstanceAddedSignal("Lobby_Poca"):Connect(novaPoca)
+CollectionService:GetInstanceRemovedSignal("Lobby_Poca"):Connect(function(area)
+	local i = table.find(pocas, area)
+	if i then
+		table.remove(pocas, i)
+	end
+end)
+lobby.DescendantAdded:Connect(indexar)
+lobby.DescendantRemoving:Connect(desindexar)
 task.spawn(function()
 	for i, item in lobby:GetDescendants() do
 		indexar(item)
@@ -160,6 +197,16 @@ local function ativar(poca: BasePart)
 		table.insert(zona.partes, parte)
 	end
 	zonas[poca] = zona
+end
+-- Peça que chegou depois de a poça ficar ativa entra no reflexo dela também.
+aoChegarPeca = function(parte: BasePart)
+	for poca, zona in zonas do
+		if not copias[parte] and valeRefletir(parte, zona.plano, poca.Position) then
+			copias[parte] = { usos = 1, plano = zona.plano }
+			table.insert(fila, parte)
+			table.insert(zona.partes, parte)
+		end
+	end
 end
 local function desativar(poca: BasePart)
 	local zona = zonas[poca]

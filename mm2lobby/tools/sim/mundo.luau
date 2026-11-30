@@ -273,7 +273,31 @@ local function definirPai(self, d, novo)
 	if d.pai == novo then
 		return
 	end
+	local function lista(inst)
+		local todos = { inst }
+		local function descer(x)
+			for _, f in rawget(x, INTERNO).filhos do
+				table.insert(todos, f)
+				descer(f)
+			end
+		end
+		descer(inst)
+		return todos
+	end
+	local function avisarAncestrais(pai, nome)
+		local a = pai
+		while a do
+			local sinalA = rawget(a, INTERNO).sinais[nome]
+			if sinalA then
+				for _, x in lista(self) do
+					sinalA:Fire(x)
+				end
+			end
+			a = rawget(a, INTERNO).pai
+		end
+	end
 	if d.pai then
+		avisarAncestrais(d.pai, "DescendantRemoving")
 		local irmaos = rawget(d.pai, INTERNO).filhos
 		local i = table.find(irmaos, self)
 		if i then
@@ -283,6 +307,11 @@ local function definirPai(self, d, novo)
 	d.pai = novo
 	if novo then
 		table.insert(rawget(novo, INTERNO).filhos, self)
+		local filho = rawget(novo, INTERNO).sinais.ChildAdded
+		if filho then
+			filho:Fire(self)
+		end
+		avisarAncestrais(novo, "DescendantAdded")
 	end
 	local s = d.sinais["prop:Parent"]
 	if s then
@@ -303,7 +332,7 @@ for _, nome in {
 	"Activated", "MouseEnter", "MouseLeave", "MouseButton1Down", "MouseButton1Up", "MouseButton1Click", "Changed", "Event", "Triggered",
 	"CharacterAdded", "CharacterRemoving", "PlayerAdded", "PlayerRemoving", "InputBegan", "InputEnded", "InputChanged", "RenderStepped",
 	"Heartbeat", "Stepped", "PreSimulation", "PostSimulation", "PreRender", "OnClientEvent", "OnServerEvent", "ChildAdded", "ChildRemoved",
-	"DescendantAdded", "DescendantRemoving", "Died", "AncestryChanged", "Destroying", "Ended", "Played", "FocusLost", "PromptTriggered",
+	"DescendantAdded", "DescendantRemoving", "Loaded", "Died", "AncestryChanged", "Destroying", "Ended", "Played", "FocusLost", "PromptTriggered",
 	"PromptShown", "PromptHidden", "Touched", "TouchEnded", "StateChanged", "Running", "Seated", "MoveToFinished",
 } do
 	EVENTOS[nome] = true
@@ -575,7 +604,13 @@ function METODOS:GetPropertyChangedSignal(nome: string)
 	end
 	return sinal(self, "prop:" .. nome)
 end
+Mundo._aoMarcar = nil -- definido mais abaixo (CollectionService)
 function METODOS:AddTag(tag: string)
+	if not rawget(self, INTERNO).tags[tag] and Mundo._aoMarcar then
+		rawget(self, INTERNO).tags[tag] = true
+		Mundo._aoMarcar(self, tag)
+		return
+	end
 	rawget(self, INTERNO).tags[tag] = true
 end
 function METODOS:RemoveTag(tag: string)
@@ -806,6 +841,9 @@ local function servico(nome: string)
 	return s
 end
 local metodosJogo = {
+	IsLoaded = function()
+		return Mundo.carregado ~= false
+	end,
 	GetService = function(_, nome)
 		return servico(nome)
 	end,
@@ -835,6 +873,11 @@ especial("Players", {
 })
 especial("TweenService", { Create = criarTween })
 local sinaisTag = {}
+function Mundo._aoMarcar(inst, tag)
+	if sinaisTag[tag] then
+		sinaisTag[tag]:Fire(inst)
+	end
+end
 especial("CollectionService", {
 	GetTagged = function(_, tag)
 		local lista = {}
