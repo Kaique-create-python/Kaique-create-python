@@ -1,0 +1,72 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000;overflow:hidden}</style>
+<script type="importmap">{ "imports": { "three": "./node_modules/three/build/three.module.js" } }</script></head>
+<body><script type="module">
+// Desenha uma vista exportada por export.luau: peças com cor e material, luzes pontuais e o céu do fim de tarde.
+import * as THREE from 'three';
+const nome = new URLSearchParams(location.search).get('vista');
+const v = await (await fetch(`vistas/${nome}.json`)).json();
+const lista = x => (Array.isArray(x) ? x : Object.values(x || {}));
+const W = 1280, H = 720;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(W, H);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+const cena = new THREE.Scene();
+const ceu = document.createElement('canvas'); ceu.width = 4; ceu.height = 256;
+const g = ceu.getContext('2d'); const grad = g.createLinearGradient(0, 0, 0, 256);
+if (v.subterraneo) { grad.addColorStop(0, '#0b0a0c'); grad.addColorStop(1, '#0b0a0c'); }
+else { grad.addColorStop(0, '#1f2550'); grad.addColorStop(0.45, '#5a4a7e'); grad.addColorStop(0.75, '#e48c6e'); grad.addColorStop(1, '#f6c48a'); }
+g.fillStyle = grad; g.fillRect(0, 0, 4, 256);
+cena.background = new THREE.CanvasTexture(ceu); cena.background.colorSpace = THREE.SRGBColorSpace;
+cena.fog = new THREE.Fog(v.subterraneo ? 0x0b0a0c : 0x8a6f86, 40, 230);
+const col = k => new THREE.Color(k[0] / 255, k[1] / 255, k[2] / 255).convertSRGBToLinear();
+cena.add(new THREE.HemisphereLight(v.subterraneo ? 0x30281e : 0xffc9a0, v.subterraneo ? 0x0a0806 : 0x3a3550, v.subterraneo ? 0.35 : 1.15));
+if (!v.subterraneo) {
+  const sol = new THREE.DirectionalLight(0xffb27a, 1.6);
+  sol.position.set(-80, 40, 60); sol.castShadow = true;
+  sol.shadow.mapSize.set(2048, 2048);
+  Object.assign(sol.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, far: 300 });
+  sol.target.position.set(...v.alvo); cena.add(sol, sol.target);
+}
+for (const l of lista(v.luzes)) {
+  const luz = new THREE.PointLight(col(l.k), l.b * (l.spot ? 14 : 22), l.r * 1.3, 1.6);
+  luz.position.set(...lista(l.p)); cena.add(luz);
+}
+function geometria(p) {
+  const [x, y, z] = lista(p.t);
+  if (p.s === 'Ball') return new THREE.SphereGeometry(x / 2, 20, 14);
+  if (p.s === 'Cylinder') { const g = new THREE.CylinderGeometry(y / 2, y / 2, x, 20); g.rotateZ(-Math.PI / 2); return g; }
+  if (p.s === 'Wedge') {
+    const s = new THREE.Shape(); s.moveTo(-z / 2, -y / 2); s.lineTo(z / 2, -y / 2); s.lineTo(z / 2, y / 2); s.lineTo(-z / 2, -y / 2);
+    const g = new THREE.ExtrudeGeometry(s, { depth: x, bevelEnabled: false });
+    g.translate(0, 0, -x / 2); g.rotateY(Math.PI / 2); return g;
+  }
+  return new THREE.BoxGeometry(x, y, z);
+}
+const ASPERO = { Metal: [0.35, 0.75], Glass: [0.05, 0.1], Neon: [1, 0], Marble: [0.25, 0], Granite: [0.6, 0], Fabric: [0.95, 0],
+  Wood: [0.7, 0], WoodPlanks: [0.7, 0], Slate: [0.85, 0], Cobblestone: [0.9, 0], Brick: [0.9, 0], Grass: [1, 0], DiamondPlate: [0.4, 0.8] };
+for (const p of lista(v.partes)) {
+  const cor = col(p.k);
+  let mat;
+  if (p.m === 'Neon') mat = new THREE.MeshBasicMaterial({ color: cor.clone().multiplyScalar(2.2) });
+  else {
+    const [r, m] = ASPERO[p.m] || [0.6, 0];
+    mat = new THREE.MeshStandardMaterial({ color: cor, roughness: r, metalness: m });
+    if (p.a > 0) { mat.transparent = true; mat.opacity = 1 - p.a; mat.depthWrite = p.a < 0.5; }
+  }
+  const mesh = new THREE.Mesh(geometria(p), mat);
+  const c = lista(p.c);
+  mesh.matrixAutoUpdate = false;
+  mesh.matrix.set(c[3], c[4], c[5], c[0], c[6], c[7], c[8], c[1], c[9], c[10], c[11], c[2], 0, 0, 0, 1);
+  mesh.castShadow = p.a < 0.5; mesh.receiveShadow = true;
+  cena.add(mesh);
+}
+const camera = new THREE.PerspectiveCamera(70, W / H, 0.1, 600);
+camera.position.set(...lista(v.olho)); camera.lookAt(...lista(v.alvo));
+renderer.render(cena, camera);
+window.__pronto = true;
+</script></body></html>

@@ -56,6 +56,7 @@ local jogador = game:GetService("StarterPlayer"):FindFirstChildOfClass("StarterP
 local ui = pasta(pasta(jogador, "Client"), "UI")
 local lobbyUI = script("LocalScript", ui, "LobbyUI", "src/client/LobbyUI.client.luau")
 script("ModuleScript", lobbyUI, "Telas", "src/client/Telas.luau")
+script("LocalScript", pasta(pasta(jogador, "Client"), "Controllers"), "Ambiente", "src/client/Ambiente.client.luau")
 
 -- =====================================================================================================
 -- Mapa: passagem secreta, bancos e gráficos
@@ -343,6 +344,11 @@ for _, d in lobby:GetDescendants() do
 	end
 end
 print(string.format("assentos: %d, livro: %s, peças da estante: %d", assentos, alvo:GetFullName(), #estante:GetChildren()))
+
+local Detalhes = require("./detalhes")
+local feito = Detalhes(game, roblox)
+print(string.format("detalhes: %d poças (chão furado: %s), %d poltronas, %d lanternas, %d folhas", feito.pocas, feito.chaos, feito.poltronas,
+	feito.lanternas, feito.folhas))
 
 fs.writeDir("dist")
 fs.writeFile("dist/lobby.rbxl", roblox.serializePlace(game))

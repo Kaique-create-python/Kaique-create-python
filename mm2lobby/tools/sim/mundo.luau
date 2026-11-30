@@ -203,6 +203,9 @@ local function ler(d, chave: string)
 	if d.nulos[chave] then
 		return true, nil
 	end
+	if d.basePart and (chave == "AssemblyLinearVelocity" or chave == "AssemblyAngularVelocity") then
+		return true, roblox.Vector3.zero
+	end
 	if chave == "Position" and d.basePart then
 		return true, (d.props.CFrame or roblox.CFrame.new()).Position
 	end
@@ -624,6 +627,13 @@ especial("RemoteEvent", {
 	FireClient = function() end,
 	FireAllClients = function() end,
 })
+especial("ParticleEmitter", {
+	Emit = function(self, n)
+		assert(type(n) == "number", "Emit precisa de um número")
+		rawget(self, INTERNO).emitidas = (rawget(self, INTERNO).emitidas or 0) + n
+	end,
+	Clear = function() end,
+})
 especial("BindableEvent", {
 	Fire = function(self, ...)
 		self.Event:Fire(...)
@@ -824,6 +834,25 @@ especial("Players", {
 	end,
 })
 especial("TweenService", { Create = criarTween })
+local sinaisTag = {}
+especial("CollectionService", {
+	GetTagged = function(_, tag)
+		local lista = {}
+		for _, d in jogo:GetDescendants() do
+			if rawget(d, INTERNO).tags[tag] then
+				table.insert(lista, d)
+			end
+		end
+		return lista
+	end,
+	GetInstanceAddedSignal = function(_, tag)
+		sinaisTag[tag] = sinaisTag[tag] or Sinal.novo("tag:" .. tag)
+		return sinaisTag[tag]
+	end,
+	GetInstanceRemovedSignal = function(_, tag)
+		return Sinal.novo("tagfora:" .. tag)
+	end,
+})
 especial("RunService", {
 	IsClient = function()
 		return true
@@ -838,6 +867,11 @@ especial("RunService", {
 especial("Workspace", {
 	GetServerTimeNow = function()
 		return Mundo.EPOCA + relogio
+	end,
+	BulkMoveTo = function(_, partes, quadros)
+		for i, p in partes do
+			p.CFrame = quadros[i]
+		end
 	end,
 })
 especial("StarterGui", {
