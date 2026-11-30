@@ -484,6 +484,74 @@ Players.PlayerRemoving:Connect(function()
 	task.defer(listaMudou)
 end)
 
+-- =====================================================================================================
+-- Painel do ADM: dar e tirar o Bob Místico de quem está no servidor
+-- =====================================================================================================
+local admGui, adm, menuAdm
+local function atualizarAdm()
+	local lista = {}
+	for _, outro in Players:GetPlayers() do
+		table.insert(lista, { userId = outro.UserId, nome = outro.DisplayName, usuario = outro.Name, retrato = retrato(outro.UserId),
+			tem = outro:GetAttribute("Boneco") == true, adm = outro:GetAttribute("Adm") == true })
+	end
+	table.sort(lista, function(a, b)
+		if a.adm ~= b.adm then
+			return a.adm
+		end
+		return string.lower(a.nome) < string.lower(b.nome)
+	end)
+	local botoes = Telas.preencherAdm(UI, adm, lista)
+	for userId, botao in botoes do
+		ligar(botao, function()
+			local alvo = Players:GetPlayerByUserId(userId)
+			if not alvo then
+				return
+			end
+			pedir(if alvo:GetAttribute("Boneco") then "admTirar" else "admDar", userId)
+			UI.SetDisabled(botao, true)
+		end, admGui.Sons)
+	end
+end
+local function vitrineAdm()
+	local antiga = adm.vitrine:FindFirstChild("Miniatura")
+	if antiga then
+		antiga:Destroy()
+	end
+	local malha = Shared:FindFirstChild("BobMistico")
+	local modelo = if malha then malha:Clone() else Modelos.boneco()
+	UI.Miniatura(adm.vitrine, modelo, { Size = UDim2.fromScale(1, 1), ZIndex = 6, Giro = CFrame.Angles(math.rad(-6), math.rad(-24), 0), Folga = 0.92 })
+end
+admGui, adm, menuAdm = janela("MenuAdm", function(gui)
+	return Telas.adm(UI, gui, {})
+end, function()
+	atualizarAdm()
+	vitrineAdm()
+end)
+local function admMudou()
+	if menuAdm.IsOpen then
+		atualizarAdm()
+	end
+end
+local function vigiarJogador(outro: Player)
+	outro:GetAttributeChangedSignal("Boneco"):Connect(admMudou)
+	outro:GetAttributeChangedSignal("Adm"):Connect(admMudou)
+end
+for _, outro in Players:GetPlayers() do
+	vigiarJogador(outro)
+end
+Players.PlayerAdded:Connect(function(outro)
+	vigiarJogador(outro)
+	admMudou()
+end)
+Players.PlayerRemoving:Connect(function()
+	task.defer(admMudou)
+end)
+Shared.ChildAdded:Connect(function(filho)
+	if filho.Name == "BobMistico" and menuAdm.IsOpen then
+		vitrineAdm()
+	end
+end)
+
 local pedidoAtual = nil
 local function mostrarPedido(d)
 	if pedidoAtual then
@@ -970,6 +1038,22 @@ ligar(hud.menu.Inventario, seLivre(menuItens.Open), sonsHud)
 ligar(hud.menu.Trocas, seLivre(menuJogadores.Open), sonsHud)
 ligar(hud.menu.Segredos, seLivre(menuSegredos.Open), sonsHud)
 
+-- Botão do painel do ADM no menu da esquerda (só aparece para quem é ADM).
+local function botaoAdm()
+	if not player:GetAttribute("Adm") or hud.menu.Adm or not menuEsquerda then
+		return
+	end
+	local b = UI.Botao(menuEsquerda, { Name = "Adm", Estilo = "escuro", Size = Vector2.new(196, 50), Position = UDim2.fromOffset(98, 25 + 5 * 58),
+		Texto = "Painel ADM", Tamanho = 19, AlignX = Enum.TextXAlignment.Left, Recuo = 46 })
+	menuEsquerda.Size = UDim2.fromOffset(200, 348)
+	UI.Miniatura(b, Modelos.boneco(), { Size = UDim2.fromOffset(46, 46), Position = UDim2.new(0, 28, 0.5, 0), ZIndex = 9, Folga = 0.85,
+		Giro = CFrame.Angles(math.rad(-8), math.rad(-25), 0) })
+	hud.menu.Adm = b
+	ligar(b, seLivre(menuAdm.Open), sonsHud)
+end
+player:GetAttributeChangedSignal("Adm"):Connect(botaoAdm)
+botaoAdm()
+
 -- =====================================================================================================
 -- Avisos do servidor
 -- =====================================================================================================
@@ -1036,7 +1120,7 @@ function tratar.troca(d)
 	local nova = not sessao or sessao.id ~= d.id
 	sessao = d
 	if nova then
-		for _, menu in { menuLoja, menuItens, menuDiaria, menuSegredos, menuJogadores } do
+		for _, menu in { menuLoja, menuItens, menuDiaria, menuSegredos, menuJogadores, menuAdm } do
 			menu.Close()
 		end
 		if pedidoAtual then

@@ -4,7 +4,7 @@
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
-local Vector3 = roblox.Vector3
+local Vector3, CFrame = roblox.Vector3, roblox.CFrame
 
 local game = roblox.deserializePlace(fs.readFile("dist/lobby.rbxl"))
 local falhas = {}
@@ -121,6 +121,36 @@ end
 confere(#problemasMoeda == 0, "toda moeda fica livre e com chão embaixo")
 for i = 1, math.min(8, #problemasMoeda) do
 	print("    " .. problemasMoeda[i])
+end
+-- Portas: anda de 3 studs fora até 3 dentro pelo meio do vão (corpo de 2 de largura, até 5 de altura).
+local portas, travadas = 0, {}
+for _, e in vila:GetDescendants() do
+	if e:IsA("BasePart") and e.Name == "Entrada" then
+		portas += 1
+		local piso = e:GetAttribute("Piso") or 1.5
+		local base = e.CFrame * CFrame.new(0, -e.Size.Y / 2, 0)
+		for passo = -3, 3, 0.5 do
+			for _, lado in { -0.9, 0, 0.9 } do
+				for _, altura in { 0.9, 2.5, 4.6 } do
+					local q = (base * CFrame.new(lado, altura, passo)).Position
+					local alturaReal = q.Y - (centro.Y + piso)
+					local p = bate(q)
+					if p and alturaReal > 0.5 then
+						table.insert(travadas, string.format("%s: %s no caminho", e.Parent.Name, p:GetFullName()))
+					end
+				end
+			end
+		end
+	end
+end
+confere(portas >= 15, string.format("portas marcadas (%d)", portas))
+confere(#travadas == 0, "dá para entrar em todas as portas")
+local vistos = {}
+for _, t in travadas do
+	if not vistos[t] then
+		vistos[t] = true
+		print("    " .. t)
+	end
 end
 if #falhas > 0 then
 	print(#falhas .. " falha(s)")

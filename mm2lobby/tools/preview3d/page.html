@@ -68,12 +68,27 @@ for (const p of lista(v.partes)) {
   mesh.castShadow = p.a < 0.5; mesh.receiveShadow = true;
   cena.add(mesh);
 }
+// Modelos GLB (o boneco de neve de verdade): { arquivo, c (CFrame), escala, giro em Y (graus) }.
+if (v.glbs && v.glbs.length) {
+  const { GLTFLoader } = await import('./node_modules/three/examples/jsm/loaders/GLTFLoader.js');
+  const { MeshoptDecoder } = await import('./node_modules/three/examples/jsm/libs/meshopt_decoder.module.js');
+  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+  for (const gl of v.glbs) {
+    const g = await loader.loadAsync(gl.arquivo);
+    const raiz = new THREE.Group(); raiz.matrixAutoUpdate = false;
+    const c = lista(gl.c);
+    raiz.matrix.set(c[3], c[4], c[5], c[0], c[6], c[7], c[8], c[1], c[9], c[10], c[11], c[2], 0, 0, 0, 1);
+    g.scene.scale.setScalar(gl.escala); g.scene.rotation.y = (gl.giro || 0) * Math.PI / 180;
+    g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    raiz.add(g.scene); cena.add(raiz);
+  }
+}
 let camera;
 if (v.orto) {
   const a = v.orto;
   camera = new THREE.OrthographicCamera(-a * W / H, a * W / H, a, -a, 0.1, 900);
   camera.up.set(0, v.frente ? 1 : 0, v.frente ? 0 : -1);
-} else camera = new THREE.PerspectiveCamera(70, W / H, 0.1, 900);
+} else camera = new THREE.PerspectiveCamera(v.fov || 70, W / H, 0.1, 900);
 camera.position.set(...lista(v.olho)); camera.lookAt(...lista(v.alvo));
 renderer.render(cena, camera);
 window.__pronto = true;

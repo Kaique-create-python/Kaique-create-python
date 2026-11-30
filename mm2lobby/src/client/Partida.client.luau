@@ -17,12 +17,15 @@ local Motion = require(Shared:WaitForChild("StudUI"):WaitForChild("StudMotion"))
 local Itens = require(Shared:WaitForChild("Config"):WaitForChild("Itens"))
 local Modelos = require(Shared:WaitForChild("Modules"):WaitForChild("Modelos"))
 local Config = require(Shared.Config:WaitForChild("LobbyConfig"))
+local Poses = require(Shared:WaitForChild("Modules"):WaitForChild("Poses"))
 local remotos = ReplicatedStorage:WaitForChild("LobbyRemotos")
 local acao = remotos:WaitForChild("Acao") :: RemoteEvent
 local aviso = remotos:WaitForChild("Aviso") :: RemoteEvent
 local RGB = Color3.fromRGB
 local C = UI.Cor
 local P = Config.Partida
+local E = Config.Especiais
+Poses.iniciar()
 
 local PAPEIS = {
 	assassino = { nome = "Assassino", cor = RGB(222, 96, 100), texto = "Elimine todos sem ser pego. Toque para golpear; lance a faca de longe." },
@@ -137,34 +140,12 @@ local function armaNaMao(tipo: string): Tool?
 	return if t and t:GetAttribute("Arma") == tipo then t else nil
 end
 
--- Golpe: o ombro direito gira rápido para a frente (camada por cima da animação, só visual).
-local golpes = {}
-local function balancar(personagem: Model?)
-	if not personagem then
-		return
-	end
-	local ombro = personagem:FindFirstChild("RightShoulder", true) or personagem:FindFirstChild("Right Shoulder", true)
-	if ombro and (ombro:IsA("Motor6D") or ombro:IsA("AnimationConstraint")) then
-		golpes[ombro] = os.clock()
-	end
+-- Golpe, faca lançada, tranco do tiro e o Bob: poses em Shared/Modules/Poses (todo cliente desenha para todos).
+local function personagemDe(userId: any): Model?
+	local outro = if type(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
+	return outro and outro.Character or nil
 end
 RunService.RenderStepped:Connect(function(dt)
-	local agora = os.clock()
-	for ombro, inicio in golpes do
-		local k = (agora - inicio) / 0.28
-		if k >= 1 or not ombro.Parent then
-			golpes[ombro] = nil
-		else
-			local angulo = math.sin(k * math.pi) * math.rad(-100)
-			local parte0 = ombro.Part0
-			if parte0 then
-				local raiz = ombro.Parent and ombro.Parent.Parent and ombro.Parent.Parent:FindFirstChild("HumanoidRootPart")
-				local pivo = parte0.CFrame * ombro.C0
-				local eixo = pivo:VectorToObjectSpace(if raiz then raiz.CFrame.RightVector else Vector3.xAxis)
-				ombro.Transform = ombro.Transform * CFrame.fromAxisAngle(eixo, angulo)
-			end
-		end
-	end
 	-- Moedas da partida girando.
 	for _, moeda in CollectionService:GetTagged("MoedaPartida") do
 		if moeda:IsA("BasePart") then
@@ -191,7 +172,7 @@ local function lancarFaca()
 		direcao = (mouse.Hit.Position - cabeca.Position)
 	end
 	if direcao and direcao.Magnitude > 0.1 then
-		balancar(c)
+		Poses.tocar(c, "lancar")
 		acao:FireServer("facaLancar", direcao.Unit)
 		-- Recarga no botão: escurece e volta.
 		UI.SetDisabled(lancar, true)
@@ -209,7 +190,22 @@ end)
 
 local ligadas = setmetatable({}, { __mode = "k" })
 local function ligarFerramenta(tool: Instance)
-	if not tool:IsA("Tool") or ligadas[tool] or not tool:GetAttribute("Arma") then
+	if not tool:IsA("Tool") or ligadas[tool] then
+		return
+	end
+	if tool:GetAttribute("Especial") == "boneco" then
+		-- Bob Místico: tocar atira o nariz de cenoura para onde o dedo/mouse aponta.
+		ligadas[tool] = true
+		tool.Activated:Connect(function()
+			if player:GetAttribute("NaPartida") or not pronto("boneco", E.recargaBoneco) then
+				return
+			end
+			Poses.tocar(player.Character, "boneco")
+			acao:FireServer("boneco", mouse.Hit.Position)
+		end)
+		return
+	end
+	if not tool:GetAttribute("Arma") then
 		return
 	end
 	ligadas[tool] = true
@@ -217,11 +213,12 @@ local function ligarFerramenta(tool: Instance)
 	tool.Activated:Connect(function()
 		if tipo == "faca" then
 			if pronto("golpe", P.recargaGolpe) then
-				balancar(player.Character)
+				Poses.tocar(player.Character, "golpe")
 				acao:FireServer("facaGolpe")
 			end
 		elseif tipo == "arma" then
 			if pronto("tiro", P.recargaTiro) then
+				Poses.tocar(player.Character, "tiro")
 				acao:FireServer("tiro", mouse.Hit.Position)
 			else
 				Motion.Float(canto, "Recarregando…", C.pergaminho)
@@ -319,13 +316,128 @@ function tratar.tiro(d)
 	if typeof(d.de) == "Vector3" and typeof(d.ate) == "Vector3" then
 		rastro(d.de, d.ate)
 	end
+	if d.quem ~= player.UserId then
+		Poses.tocar(personagemDe(d.quem), "tiro")
+	end
 end
 function tratar.golpe(d)
 	if d.quem ~= player.UserId then
-		local outro = Players:GetPlayerByUserId(d.quem)
-		balancar(outro and outro.Character)
+		Poses.tocar(personagemDe(d.quem), "golpe")
 	end
 end
+function tratar.lancar(d)
+	if d.quem ~= player.UserId then
+		Poses.tocar(personagemDe(d.quem), "lancar")
+	end
+end
+
+-- =====================================================================================================
+-- Bob Místico: o tranco de quem atira, a neve espirrando e o tombo de quem leva a cenoura
+-- =====================================================================================================
+function tratar.bonecoTiro(d)
+	if d.quem ~= player.UserId then
+		Poses.tocar(personagemDe(d.quem), "boneco")
+	end
+end
+function tratar.neve(d)
+	if typeof(d.onde) ~= "Vector3" then
+		return
+	end
+	local normal = if typeof(d.normal) == "Vector3" then d.normal else Vector3.yAxis
+	for i = 1, 14 do
+		local floco = Instance.new("Part")
+		floco.Name = "Neve"
+		floco.Shape = Enum.PartType.Ball
+		local t = 0.18 + math.random() * 0.3
+		floco.Size = Vector3.new(t, t, t)
+		floco.Anchored, floco.CanCollide, floco.CanQuery, floco.CanTouch, floco.CastShadow = true, false, false, false, false
+		floco.Material = Enum.Material.SmoothPlastic
+		floco.Color = if i % 4 == 0 then RGB(214, 226, 240) else RGB(246, 249, 255)
+		floco.CFrame = CFrame.new(d.onde)
+		floco.Parent = workspace
+		local espalha = (normal + Vector3.new(math.random() - 0.5, math.random() * 0.8, math.random() - 0.5) * 1.6).Unit * (1.5 + math.random() * 2.5)
+		TweenService:Create(floco, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ CFrame = CFrame.new(d.onde + espalha), Size = Vector3.new(0.05, 0.05, 0.05), Transparency = 0.6 }):Play()
+		task.delay(0.6, function()
+			floco:Destroy()
+		end)
+	end
+end
+function tratar.bonecoAcerto(d)
+	local c = player.Character
+	local raiz = c and c:FindFirstChild("HumanoidRootPart")
+	local h = c and c:FindFirstChildOfClass("Humanoid")
+	if not raiz or not h or h.Health <= 0 or not raiz:IsA("BasePart") then
+		return
+	end
+	local dir = if typeof(d.direcao) == "Vector3" then Vector3.new(d.direcao.X, 0, d.direcao.Z) else Vector3.zero
+	dir = if dir.Magnitude > 0.01 then dir.Unit else -raiz.CFrame.LookVector
+	h.PlatformStand = true
+	raiz.AssemblyLinearVelocity = dir * E.empurrao + Vector3.new(0, E.pulo, 0)
+	raiz.AssemblyAngularVelocity = Vector3.new(math.random(-9, 9), math.random(-4, 4), math.random(-9, 9))
+	-- Tela branquinha de neve que some.
+	local branco = UI.new("Frame", { Name = "Nevou", BackgroundColor3 = RGB(240, 246, 255), BackgroundTransparency = 0.25, BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1), ZIndex = 40 }, gui)
+	TweenService:Create(branco, TweenInfo.new(0.9), { BackgroundTransparency = 1 }):Play()
+	task.delay(1, function()
+		branco:Destroy()
+	end)
+	cartao("CENOURADA", "Bob Místico", RGB(238, 132, 52), string.format("Você levou o nariz de cenoura de %s.", tostring(d.quem or "alguém")), 1.8,
+		false)
+	task.delay(E.tombo, function()
+		if h.Parent then
+			h.PlatformStand = false
+			h:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end
+	end)
+end
+
+-- =====================================================================================================
+-- Moinho girando: as pás do mapa da vila (modelo "Pas" com a peça "Eixo") giram no eixo do cubo
+-- =====================================================================================================
+local pasGirando = {} -- { { eixo0: CFrame, partes, relativos, angulo } }
+local function ligarMoinho(mapa: Instance)
+	for _, m in mapa:GetDescendants() do
+		if m:IsA("Model") and m.Name == "Pas" then
+			local eixo = m:FindFirstChild("Eixo")
+			if eixo and eixo:IsA("BasePart") then
+				local partes, relativos = {}, {}
+				for _, p in m:GetDescendants() do
+					if p:IsA("BasePart") and p ~= eixo then
+						table.insert(partes, p)
+						table.insert(relativos, eixo.CFrame:ToObjectSpace(p.CFrame))
+					end
+				end
+				table.insert(pasGirando, { eixo0 = eixo.CFrame, partes = partes, relativos = relativos, angulo = 0, modelo = m })
+			end
+		end
+	end
+end
+workspace.ChildAdded:Connect(function(filho)
+	if filho.Name == "MapaAtual" then
+		task.wait(1)
+		ligarMoinho(filho)
+	end
+end)
+if workspace:FindFirstChild("MapaAtual") then
+	task.defer(ligarMoinho, workspace.MapaAtual)
+end
+RunService.RenderStepped:Connect(function(dt)
+	for i = #pasGirando, 1, -1 do
+		local g = pasGirando[i]
+		if not g.modelo.Parent then
+			table.remove(pasGirando, i)
+		else
+			g.angulo += dt * 0.9
+			local giro = g.eixo0 * CFrame.Angles(0, 0, g.angulo)
+			local quadros = table.create(#g.partes)
+			for k, rel in g.relativos do
+				quadros[k] = giro * rel
+			end
+			workspace:BulkMoveTo(g.partes, quadros, Enum.BulkMoveMode.FireCFrameChanged)
+		end
+	end
+end)
 function tratar.armaCaida()
 	if player:GetAttribute("NaPartida") then
 		local texto = if player:GetAttribute("Papel") == "inocente" then "O revólver caiu! Pegue ele e acabe com o assassino." else "O revólver caiu no chão."

@@ -43,11 +43,11 @@ local LobbyConfig = {
 	Maps = { "Vila ao Entardecer", "Vila à Meia-Noite", "Vila na Neblina" },
 
 	-- Ciclo do lobby: intermissão com votação, anúncio (o mapa é copiado), partida e resultado.
-	Rodada = { intermissao = 25, anuncio = 6, resultados = 8, minimoJogadores = 2 },
+	Rodada = { intermissao = 80, anuncio = 6, resultados = 8, minimoJogadores = 2 },
 
 	-- Partida: tempos, recargas, alcances e prêmios. mapas[slot] é o nome do Model em ServerStorage.Mapas.
 	Partida = {
-		duracao = 180, duracaoTreino = 75, maxMoedas = 40, moedasNoMapa = 22, moedaIntervalo = 1.6,
+		duracao = 600, duracaoTreino = 75, maxMoedas = 40, moedasNoMapa = 22, moedaIntervalo = 1.6,
 		recargaGolpe = 0.9, recargaLancar = 3.5, recargaTiro = 2.6, alcanceGolpe = 5.5, velocidadeFaca = 120, alcanceFaca = 220, alcanceTiro = 320,
 		premioVitoria = 20, premioXerife = 30,
 		mapas = { "Vilarejo", "Vilarejo", "Vilarejo" },
@@ -69,6 +69,24 @@ local LobbyConfig = {
 	},
 
 	Leaderboards = { "Wins", "Murderer", "Sheriff" },
+
+	-- Sons enviados para a conta do dono pela Open Cloud (tools/subir_assets.py, ids em assets/ids.json):
+	-- tiro = "gunshot" (Dragon Studio, Pixabay), corte = "slashkut" (freesound_community, Pixabay).
+	-- Os outros são da biblioteca licenciada do Roblox (Pro Sound Effects).
+	Sons = {
+		tiro = 92489548043250, corte = 94455718694816, lancar = 9126229280, queda = 9113480915, pegar = 9116357621, moeda = 9113849492,
+		bonecoPop = 9117848644, bonecoNeve = 9119311802, bonecoChao = 9119310905,
+	},
+
+	-- ADM: o dono do jogo (ou cargo 254+ no grupo dono) e os ids abaixo. Só eles abrem o painel de dar itens.
+	Admins = {} :: { number },
+
+	-- Itens especiais. Bob Místico: o boneco de neve do desenho (malha do GLB enviada pela Open Cloud), carregado
+	-- no peito; tocar atira o nariz de cenoura, que derruba quem acertar (sem dano, só no lobby).
+	Especiais = {
+		modeloBoneco = 123672057912884, alturaBoneco = 3.1, posicaoBoneco = { 0, 0.9, -1.15 },
+		recargaBoneco = 0.7, velocidadeCenoura = 95, quedaCenoura = 28, alcanceCenoura = 260, empurrao = 58, pulo = 34, tombo = 1.2,
+	},
 }
 
 return table.freeze(LobbyConfig)

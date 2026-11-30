@@ -786,4 +786,178 @@ function Modelos.criar(item): Model
 	return modelo
 end
 
+-- =====================================================================================================================
+-- Bob Místico: o boneco de neve do desenho (arma especial dos ADMs). Olha para -Z (a frente de quem segura), centrado
+-- na origem, uns 3,1 studs de altura (bola de baixo na cintura, chapéu na altura do rosto). As peças do nariz se
+-- chamam "Nariz" (somem quando ele atira e crescem de novo) e "NarizPonta" marca de onde a cenoura sai.
+-- =====================================================================================================================
+local function modeloVazio(nome: string)
+	local modelo = Instance.new("Model")
+	modelo.Name = nome
+	local centro = Instance.new("Part")
+	centro.Name = "Centro"
+	centro.Anchored = true
+	centro.CanCollide = false
+	centro.CanQuery = false
+	centro.CanTouch = false
+	centro.Transparency = 1
+	centro.Size = V3(0.2, 0.2, 0.2)
+	centro.CFrame = CFrame.new()
+	centro.Parent = modelo
+	modelo.PrimaryPart = centro
+	return modelo, novoKit(modelo, false)
+end
+
+-- Cilindro entre dois pontos (o eixo do cilindro vai de a até b).
+local function haste(k, nome, a: Vector3, b: Vector3, d: number, cor, material, op)
+	local meio = (a + b) / 2
+	return k.cil(nome, (b - a).Magnitude, d, CFrame.lookAt(meio, b) * CFrame.Angles(0, R(90), 0), cor, material, op)
+end
+
+function Modelos.boneco(): Model
+	local modelo, k = modeloVazio("BobMistico")
+	local NEVE = Color3.fromRGB(238, 242, 250)
+	local PRETO_OLHO = Color3.fromRGB(26, 20, 22)
+	local VERDE, VERDE_ESC = Color3.fromRGB(104, 152, 52), Color3.fromRGB(62, 100, 34)
+	local LARANJA = Color3.fromRGB(238, 118, 34)
+	local VERMELHO = Color3.fromRGB(196, 46, 42)
+	local GALHO = Color3.fromRGB(104, 68, 42)
+	local bolas = {
+		{ nome = "Base", y = -0.78, r = 0.75 },
+		{ nome = "Meio", y = -0.12, r = 0.57 },
+		{ nome = "Cabeca", y = 0.42, r = 0.45 },
+	}
+	for _, b in bolas do
+		k.bola(b.nome, b.r * 2, CF(0, b.y, 0), NEVE, Enum.Material.SmoothPlastic)
+	end
+	-- Ponto na superfície da frente de uma bola e a direção para fora.
+	local function frente(b, x: number, y: number, fora: number?)
+		local dy = y - b.y
+		local z = -math.sqrt(math.max(b.r * b.r - x * x - dy * dy, 0.0001))
+		local centro = V3(0, b.y, 0)
+		local p = V3(x, y, z)
+		local normal = (p - centro).Unit
+		return p + normal * (fora or 0), normal
+	end
+	local cabeca, meio, base = bolas[3], bolas[2], bolas[1]
+	-- Olhos grandes e pretos com o brilho branco.
+	for _, lado in { -1, 1 } do
+		local p, n = frente(cabeca, lado * 0.17, 0.52, -0.05)
+		k.bola("Olho", 0.25, CFrame.new(p), PRETO_OLHO, Enum.Material.SmoothPlastic, { reflexo = 0.15 })
+		local brilho = p + n * 0.1 + V3(lado * 0.035 + 0.03, 0.05, 0)
+		k.bola("Brilho", 0.07, CFrame.new(brilho), BRANCO, Enum.Material.Neon)
+		k.bola("Brilho", 0.035, CFrame.new(p + n * 0.11 + V3(-0.04, -0.03, 0)), BRANCO, Enum.Material.SmoothPlastic)
+	end
+	-- Sorriso de pontinhos.
+	for i = -2, 2 do
+		local x = i * 0.065
+		local p = frente(cabeca, x, 0.27 + math.abs(i) * 0.022, -0.005)
+		k.bola("Boca", 0.055, CFrame.new(p), PRETO_OLHO, Enum.Material.SmoothPlastic)
+	end
+	-- Nariz de cenoura (para a frente), com sulquinhos.
+	local raiz, n = frente(cabeca, 0, 0.39, -0.04)
+	local cfNariz = CFrame.lookAt(raiz, raiz + n)
+	local trechos = { { 0.13, 0.12 }, { 0.1, 0.12 }, { 0.065, 0.12 } }
+	local z = 0
+	for _, t in trechos do
+		k.cil("Nariz", t[2], t[1], cfNariz * CF(0, 0, -(z + t[2] / 2)) * CFrame.Angles(0, R(90), 0), LARANJA, Enum.Material.SmoothPlastic)
+		z += t[2]
+	end
+	k.bola("Nariz", 0.05, cfNariz * CF(0, 0, -z), LARANJA, Enum.Material.SmoothPlastic)
+	for _, zz in { 0.11, 0.22 } do
+		k.cil("Nariz", 0.015, 0.125 - zz * 0.18, cfNariz * CF(0, 0, -zz) * CFrame.Angles(0, R(90), 0), Color3.fromRGB(196, 90, 22), Enum.Material.SmoothPlastic)
+	end
+	local ponta = k.bloco("NarizPonta", V3(0.05, 0.05, 0.05), cfNariz * CF(0, 0, -z - 0.05), LARANJA, Enum.Material.SmoothPlastic, { transp = 1 })
+	local _ = ponta
+	-- Botões pretos com um brilhinho.
+	for _, bt in { { meio, -0.04 }, { meio, -0.33 }, { base, -0.86 }, { base, -1.22 } } do
+		local p, nb = frente(bt[1], 0, bt[2], -0.015)
+		k.cil("Botao", 0.07, 0.16, CFrame.lookAt(p, p + nb) * CFrame.Angles(0, R(90), 0), Color3.fromRGB(40, 28, 26), Enum.Material.SmoothPlastic,
+			{ reflexo = 0.1 })
+		k.bola("Brilho", 0.035, CFrame.new(p + nb * 0.04 + V3(0.035, 0.035, 0)), BRANCO, Enum.Material.SmoothPlastic)
+	end
+	-- Bracinhos de galho com o punho listrado (verde e vermelho) e os dedinhos.
+	for _, lado in { -1, 1 } do
+		local inicio = V3(lado * 0.5, 0.0, 0.02)
+		local fim = V3(lado * 1.0, 0.38, 0.02)
+		haste(k, "Braco", inicio, fim, 0.085, GALHO, Enum.Material.Wood)
+		local dir = (fim - inicio).Unit
+		for i = 0, 3 do
+			local a = inicio + dir * (0.07 + i * 0.05)
+			haste(k, "Punho", a, a + dir * 0.05, 0.13, if i % 2 == 0 then Color3.fromRGB(84, 150, 62) else VERMELHO, Enum.Material.Fabric)
+		end
+		for _, ang in { 38, -32 } do
+			local giro = CFrame.fromAxisAngle(V3(0, 0, 1), R(ang * lado))
+			local d2 = giro:VectorToWorldSpace(dir)
+			haste(k, "Dedo", fim - dir * 0.02, fim + d2 * 0.2, 0.05, GALHO, Enum.Material.Wood)
+		end
+		local galhinho = inicio + dir * 0.36
+		haste(k, "Galhinho", galhinho, galhinho + V3(lado * 0.02, 0.15, 0), 0.04, GALHO, Enum.Material.Wood)
+	end
+	-- Chapéu verde: aba com o avesso escuro, copa em dois andares, faixa vermelha com tracinhos amarelos e
+	-- zigue-zague laranja na copa e na aba.
+	local yAba = 0.7
+	k.cil("Aba", 0.1, 1.46, CF(0, yAba, 0) * CFrame.Angles(0, 0, R(90)), VERDE, Enum.Material.Fabric)
+	k.cil("AbaAvesso", 0.05, 1.42, CF(0, yAba - 0.07, 0) * CFrame.Angles(0, 0, R(90)), Color3.fromRGB(30, 30, 28), Enum.Material.Fabric)
+	k.cil("Copa", 0.3, 0.88, CF(0, yAba + 0.2, 0) * CFrame.Angles(0, 0, R(90)), VERDE, Enum.Material.Fabric)
+	k.cil("Copa", 0.27, 0.84, CF(0, yAba + 0.48, 0) * CFrame.Angles(0, 0, R(90)), VERDE, Enum.Material.Fabric)
+	k.cil("Tampo", 0.03, 0.8, CF(0, yAba + 0.62, 0) * CFrame.Angles(0, 0, R(90)), Color3.fromRGB(116, 166, 60), Enum.Material.Fabric)
+	local yFaixa = yAba + 0.13
+	k.cil("Faixa", 0.13, 0.93, CF(0, yFaixa, 0) * CFrame.Angles(0, 0, R(90)), VERMELHO, Enum.Material.Fabric)
+	for i = 0, 13 do
+		local a = i * (2 * math.pi / 14)
+		k.bloco("Tracinho", V3(0.1, 0.028, 0.02), CFrame.Angles(0, a, 0) * CF(0, yFaixa, -0.468), Color3.fromRGB(246, 196, 64), Enum.Material.SmoothPlastic)
+	end
+	local LARANJA_LINHA = Color3.fromRGB(236, 120, 38)
+	local n2 = 16
+	for i = 0, n2 - 1 do
+		local a0, a1 = i * 2 * math.pi / n2, (i + 1) * 2 * math.pi / n2
+		local y0 = if i % 2 == 0 then yAba + 0.22 else yAba + 0.54
+		local y1 = if i % 2 == 0 then yAba + 0.54 else yAba + 0.22
+		local r = 0.445
+		local p0 = V3(math.sin(a0) * r, y0, -math.cos(a0) * r)
+		local p1 = V3(math.sin(a1) * r, y1, -math.cos(a1) * r)
+		k.bloco("ZigueZague", V3(0.025, 0.025, (p1 - p0).Magnitude), CFrame.lookAt((p0 + p1) / 2, p1), LARANJA_LINHA, Enum.Material.SmoothPlastic)
+	end
+	local n3 = 22
+	for i = 0, n3 - 1 do
+		local a0, a1 = i * 2 * math.pi / n3, (i + 1) * 2 * math.pi / n3
+		local r0 = if i % 2 == 0 then 0.5 else 0.68
+		local r1 = if i % 2 == 0 then 0.68 else 0.5
+		local p0 = V3(math.sin(a0) * r0, yAba + 0.06, -math.cos(a0) * r0)
+		local p1 = V3(math.sin(a1) * r1, yAba + 0.06, -math.cos(a1) * r1)
+		k.bloco("ZigueZague", V3(0.025, 0.02, (p1 - p0).Magnitude), CFrame.lookAt((p0 + p1) / 2, p1), LARANJA_LINHA, Enum.Material.SmoothPlastic)
+	end
+	-- Brotinho com a folha no alto.
+	local topo = yAba + 0.63
+	haste(k, "Broto", V3(0, topo, 0), V3(0.03, topo + 0.2, 0), 0.04, Color3.fromRGB(86, 82, 40), Enum.Material.Wood)
+	local b0 = V3(0.03, topo + 0.18, 0)
+	local folha = { b0, V3(0.04, topo + 0.32, 0), V3(0.17, topo + 0.42, 0), V3(0.15, topo + 0.26, 0) }
+	k.tri("Folha", folha[1], folha[2], folha[3], 0.025, Color3.fromRGB(120, 176, 58), Enum.Material.SmoothPlastic)
+	k.tri("Folha", folha[1], folha[3], folha[4], 0.025, Color3.fromRGB(104, 160, 50), Enum.Material.SmoothPlastic)
+	haste(k, "Nervura", b0, folha[3], 0.012, VERDE_ESC, Enum.Material.SmoothPlastic)
+	return modelo
+end
+
+-- A cenoura que o Bob atira (aponta para -Z), um pouco maior que o nariz para dar para ver voando.
+function Modelos.cenoura(): Model
+	local modelo, k = modeloVazio("Cenoura")
+	local LARANJA = Color3.fromRGB(238, 118, 34)
+	local partes = { { 0.24, 0.2 }, { 0.19, 0.2 }, { 0.13, 0.18 }, { 0.08, 0.14 } }
+	local z = 0.36
+	for _, t in partes do
+		k.cil("Cenoura", t[2], t[1], CF(0, 0, z - t[2] / 2) * CFrame.Angles(0, R(90), 0), LARANJA, Enum.Material.SmoothPlastic)
+		z -= t[2]
+	end
+	k.bola("Cenoura", 0.07, CF(0, 0, z), LARANJA, Enum.Material.SmoothPlastic)
+	for _, zz in { 0.2, 0.0, -0.18 } do
+		k.cil("Sulco", 0.02, 0.24 - (0.36 - zz) * 0.22, CF(0, 0, zz) * CFrame.Angles(0, R(90), 0), Color3.fromRGB(196, 90, 22), Enum.Material.SmoothPlastic)
+	end
+	for i = 0, 2 do
+		k.bloco("Rama", V3(0.05, 0.05, 0.3), CF(0, 0, 0.42) * CFrame.Angles(R(-30 + i * 30), 0, 0) * CF(0, 0, 0.12), Color3.fromRGB(96, 156, 52),
+			Enum.Material.SmoothPlastic)
+	end
+	return modelo
+end
+
 return Modelos

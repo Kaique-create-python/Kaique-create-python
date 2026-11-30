@@ -1,0 +1,17 @@
+{
+  "boneco": {
+    "id": 123672057912884,
+    "tipo": "Model",
+    "moderacao": "Approved"
+  },
+  "tiro": {
+    "id": 92489548043250,
+    "tipo": "Audio",
+    "moderacao": "Approved"
+  },
+  "corte": {
+    "id": 94455718694816,
+    "tipo": "Audio",
+    "moderacao": "Approved"
+  }
+}

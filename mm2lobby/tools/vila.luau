@@ -98,6 +98,10 @@ return function(roblox)
 		l.Color = cor
 		l.Range = alcance
 		l.Brightness = brilho
+		-- Sombra custa caro no celular: só as primeiras 26 luzes com sombra ganham sombra.
+		if sombra and contagem.sombras >= 26 then
+			sombra = false
+		end
 		l.Shadows = sombra == true
 		l.Parent = pai
 		contagem.luzes += 1
@@ -519,7 +523,8 @@ return function(roblox)
 	-- =================================================================================================
 	-- Janela, porta e casa
 	-- =================================================================================================
-	local function janela(pai, origem, x0, x1, y0, y1, esp, flores)
+	-- lados = quais venezianas (-1 esquerda, 1 direita; nil = as duas). Peitoril, verga e venezianas não colidem.
+	local function janela(pai, origem, x0, x1, y0, y1, esp, flores, lados)
 		local cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
 		local larg, alt = x1 - x0, y1 - y0
 		local centro = origem * CFrame.new(cx, cy, -esp / 2)
@@ -532,20 +537,20 @@ return function(roblox)
 		end
 		peca(pai, "Travessa", Vector3.new(larg, 0.12, 0.14), centro, MADEIRA_ESC, M.Wood, { Colide = false, Sombra = false })
 		peca(pai, "Travessa", Vector3.new(0.12, alt, 0.14), centro, MADEIRA_ESC, M.Wood, { Colide = false, Sombra = false })
-		peca(pai, "Peitoril", Vector3.new(larg + 0.8, 0.25, 0.9), origem * CFrame.new(cx, y0 - 0.1, 0.4), PEDRA, M.Slate)
-		peca(pai, "Verga", Vector3.new(larg + 0.6, 0.35, 0.3), origem * CFrame.new(cx, y1 + 0.2, 0.1), PEDRA, M.Slate, { Sombra = false })
+		peca(pai, "Peitoril", Vector3.new(larg + 0.8, 0.25, 0.9), origem * CFrame.new(cx, y0 - 0.1, 0.4), PEDRA, M.Slate, { Colide = false })
+		peca(pai, "Verga", Vector3.new(larg + 0.6, 0.35, 0.3), origem * CFrame.new(cx, y1 + 0.2, 0.1), PEDRA, M.Slate, { Sombra = false, Colide = false })
 		-- Venezianas abertas com ripas.
 		local corVen = escolha({ RGB(54, 84, 66), RGB(80, 46, 40), RGB(46, 62, 92), MADEIRA })
-		for _, lado in { -1, 1 } do
+		for _, lado in lados or { -1, 1 } do
 			local cfVen = origem * CFrame.new(cx + lado * (larg / 2 + larg / 4 + 0.15), cy, 0.12)
-			peca(pai, "Veneziana", Vector3.new(larg / 2, alt, 0.15), cfVen, corVen, M.WoodPlanks)
+			peca(pai, "Veneziana", Vector3.new(larg / 2, alt, 0.15), cfVen, corVen, M.WoodPlanks, { Colide = false })
 			for k = -1, 1 do
 				peca(pai, "Ripa", Vector3.new(larg / 2 - 0.2, 0.12, 0.08), cfVen * CFrame.new(0, k * alt / 4, 0.1), corVen:Lerp(RGB(0, 0, 0), 0.25), M.Wood,
 					{ Colide = false, Sombra = false })
 			end
 		end
 		if flores then
-			peca(pai, "Floreira", Vector3.new(larg, 0.7, 0.8), origem * CFrame.new(cx, y0 - 0.55, 0.75), MADEIRA, M.Wood)
+			peca(pai, "Floreira", Vector3.new(larg, 0.7, 0.8), origem * CFrame.new(cx, y0 - 0.55, 0.75), MADEIRA, M.Wood, { Colide = false })
 			for k = 0, math.floor(larg / 0.5) - 1 do
 				bola(pai, "Flor", 0.4, origem * CFrame.new(x0 + 0.25 + k * 0.5, y0 - 0.05 + rnd(0, 0.2), 0.75 + rnd(-0.15, 0.15)), escolha(FLORES),
 					M.SmoothPlastic, { Colide = false, Sombra = false })
@@ -558,13 +563,42 @@ return function(roblox)
 	end
 
 	local numeroCasa = 0
+	-- Placa pendurada na frente (taverna e lojas).
+	local function placaPendurada(m, cfPlaca, texto)
+		peca(m, "PlacaBraco", Vector3.new(0.2, 0.2, 2.2), cfPlaca * CFrame.new(0, 1.35, 0.6), FERRO, M.Metal, { Colide = false, Sombra = false })
+		local placa = peca(m, "Placa", Vector3.new(4.6, 2.2, 0.25), cfPlaca, RGB(96, 62, 36), M.Wood, { Colide = false })
+		letreiro(placa, Enum.NormalId.Front, texto)
+		letreiro(placa, Enum.NormalId.Back, texto)
+		peca(m, "PlacaMoldura", Vector3.new(4.9, 2.5, 0.2), cfPlaca, MADEIRA_ESC, M.Wood, { Colide = false, Sombra = false })
+	end
+	local NOME_LOJA = { padaria = "PADARIA", ferraria = "FERREIRO", armazem = "ARMAZÉM", botica = "BOTICA" }
+	local MODELO_LOJA = { padaria = "Padaria", ferraria = "Ferraria", armazem = "Armazem", botica = "Botica" }
+	-- Garrafas coloridas numa prateleira de parede (taverna e botica).
+	local function garrafas(m, cfPrat, largura, cores)
+		for _, y in { 5.2, 6.6 } do
+			peca(m, "Prateleira", Vector3.new(largura, 0.18, 0.9), cfPrat * CFrame.new(0, y, 0.1), MADEIRA, M.Wood, { Colide = false })
+			local n = math.floor(largura / 0.78)
+			for k = 0, n - 1 do
+				local cor = escolha(cores)
+				cilindro(m, "Garrafa", 0.8, 0.36, cfPrat * CFrame.new(-largura / 2 + 0.4 + k * 0.78, y + 0.5, 0.1), cor, M.Glass,
+					{ Colide = false, Sombra = false, Transparencia = 0.15 })
+				cilindro(m, "Gargalo", 0.3, 0.14, cfPrat * CFrame.new(-largura / 2 + 0.4 + k * 0.78, y + 1.05, 0.1), cor, M.Glass, { Colide = false, Sombra = false })
+			end
+		end
+	end
+
 	-- Casa com sótão. x, z na vila; giro em graus (0 = porta para -Z). estilo: enxaimel, tijolo, pedra, madeira, celeiro.
-	-- interior: sala, quarto, cozinha, taverna, celeiro. Devolve o modelo e o CFrame da casa.
-	local function casa(x, z, w, d, giro, estilo, interior)
+	-- interior: sala, quarto, cozinha, taverna, celeiro, padaria, ferraria, armazem, botica.
+	-- op.andares = 2: sobrado com escada (rampa com degraus) junto da parede esquerda e quarto em cima.
+	-- op.quintal: lenha ou barril do lado de fora. Devolve o modelo e o CFrame da casa.
+	local function casa(x, z, w, d, giro, estilo, interior, op)
+		op = op or {}
 		numeroCasa += 1
+		local sobrado = op.andares == 2
 		local cf = L(x, 0, z) * CFrame.Angles(0, R(giro), 0)
 		local m = Instance.new("Model")
-		m.Name = if interior == "taverna" then "Taverna" elseif interior == "celeiro" then "Celeiro" else string.format("Casa_%02d", numeroCasa)
+		m.Name = if interior == "taverna" then "Taverna" elseif interior == "celeiro" then "Celeiro"
+			elseif MODELO_LOJA[interior] then MODELO_LOJA[interior] .. string.format("_%02d", numeroCasa) else string.format("Casa_%02d", numeroCasa)
 		m.Parent = vila
 		do
 			local ex, ez = (w + 6) / 2, (d + 9) / 2
@@ -574,7 +608,9 @@ return function(roblox)
 			reservar(x - ex, x + ex, z - ez, z + ez)
 		end
 		local esp, piso = 0.7, 1.3
-		local H = if interior == "taverna" or interior == "celeiro" then 12 else 10
+		local H = if sobrado then 19 elseif interior == "taverna" or interior == "celeiro" then 12 else 10
+		local ANDAR = 9.4 -- altura do piso de cima (acima do assoalho)
+		local yJan2 = { ANDAR + 2.9, ANDAR + 6.3 } -- janelas do andar de cima (a partir do alicerce)
 		local corParede, matParede
 		if estilo == "tijolo" then
 			corParede, matParede = escolha(TIJOLO), M.Brick
@@ -608,6 +644,16 @@ return function(roblox)
 		for _, j in janelasFrente do
 			table.insert(aberturasFrente, j)
 		end
+		-- Andar de cima: duas janelas com venezianas e uma estreita no meio (em cima da porta).
+		local janelasCima = {}
+		if sobrado then
+			table.insert(janelasCima, { 2.2, 5.6, yJan2[1], yJan2[2], nil })
+			table.insert(janelasCima, { w - 5.6, w - 2.2, yJan2[1], yJan2[2], nil })
+			table.insert(janelasCima, { w / 2 - 1.2, w / 2 + 1.2, yJan2[1], yJan2[2], {} })
+			for _, j in janelasCima do
+				table.insert(aberturasFrente, j)
+			end
+		end
 		parede(m, origemFrente, w, H, esp, aberturasFrente, corParede, matParede)
 		local janelaFundo = { w / 2 - 1.7, w / 2 + 1.7, 3.2, 6.6 }
 		local janelaLado = { d / 2 - 1.7, d / 2 + 1.7, 3.2, 6.6 }
@@ -615,14 +661,28 @@ return function(roblox)
 			janelaFundo = { w / 2 - 1.5, w / 2 + 1.5, 7, 9.5 }
 			janelaLado = { d / 2 - 1.5, d / 2 + 1.5, 7, 9.5 }
 		end
-		parede(m, origemFundo, w, H, esp, { janelaFundo }, corParede, matParede)
-		parede(m, origemEsq, d, H, esp, { janelaLado }, corParede, matParede)
-		parede(m, origemDir, d, H, esp, { janelaLado }, corParede, matParede)
+		local fundoCima = { w / 2 - 1.7, w / 2 + 1.7, yJan2[1], yJan2[2] }
+		local ladoCima = { d / 2 - 1.7, d / 2 + 1.7, yJan2[1], yJan2[2] }
+		-- No sobrado a escada corre junto da parede esquerda, então ela só tem a janela de cima.
+		local aberturasEsq = if sobrado then { ladoCima } else { janelaLado }
+		parede(m, origemFundo, w, H, esp, if sobrado then { janelaFundo, fundoCima } else { janelaFundo }, corParede, matParede)
+		parede(m, origemEsq, d, H, esp, aberturasEsq, corParede, matParede)
+		parede(m, origemDir, d, H, esp, if sobrado then { janelaLado, ladoCima } else { janelaLado }, corParede, matParede)
+		-- Na frente, cada janela só tem a veneziana do lado de longe da porta (a outra entraria no vão).
 		for _, j in janelasFrente do
-			janela(m, origemFrente, j[1], j[2], j[3], j[4], esp, true)
+			janela(m, origemFrente, j[1], j[2], j[3], j[4], esp, true, { if (j[1] + j[2]) / 2 < w / 2 then -1 else 1 })
+		end
+		for _, j in janelasCima do
+			janela(m, origemFrente, j[1], j[2], j[3], j[4], esp, j[5] == nil, j[5])
 		end
 		janela(m, origemFundo, janelaFundo[1], janelaFundo[2], janelaFundo[3], janelaFundo[4], esp, false)
-		janela(m, origemEsq, janelaLado[1], janelaLado[2], janelaLado[3], janelaLado[4], esp, rnd(0, 1) > 0.5 and interior ~= "celeiro")
+		if sobrado then
+			janela(m, origemFundo, fundoCima[1], fundoCima[2], fundoCima[3], fundoCima[4], esp, false)
+			janela(m, origemEsq, ladoCima[1], ladoCima[2], ladoCima[3], ladoCima[4], esp, true)
+			janela(m, origemDir, ladoCima[1], ladoCima[2], ladoCima[3], ladoCima[4], esp, true)
+		else
+			janela(m, origemEsq, janelaLado[1], janelaLado[2], janelaLado[3], janelaLado[4], esp, rnd(0, 1) > 0.5 and interior ~= "celeiro")
+		end
 		janela(m, origemDir, janelaLado[1], janelaLado[2], janelaLado[3], janelaLado[4], esp, rnd(0, 1) > 0.5 and interior ~= "celeiro")
 		-- Cunhais de pedra nas quinas das casas de tijolo.
 		if estilo == "tijolo" then
@@ -644,7 +704,7 @@ return function(roblox)
 		-- Enxaimel: vigas escuras na frente e nos fundos.
 		if estilo == "enxaimel" then
 			for _, origem in { origemFrente, origemFundo } do
-				for _, y in { 0.35, 8.2, H - 0.3 } do
+				for _, y in (if sobrado then { 0.35, 8.2, ANDAR + 0.9, ANDAR + 7.0, H - 0.3 } else { 0.35, 8.2, H - 0.3 }) do
 					local trechos = if origem == origemFrente and y < altPorta then { { 0, porta[1] }, { porta[2], w } } else { { 0, w } }
 					for _, trecho in trechos do
 						if trecho[2] - trecho[1] > 0.3 then
@@ -656,8 +716,9 @@ return function(roblox)
 				for _, xv in { 0.25, w - 0.25, w / 2 - 2.5, w / 2 + 2.5 } do
 					peca(m, "Esteio", Vector3.new(0.45, H, 0.25), origem * CFrame.new(xv, H / 2, 0.1), MADEIRA_ESC, M.Wood, { Colide = false, Sombra = false })
 				end
-				local meio = (8.4 + H - 0.5) / 2
-				local vao = H - 0.5 - 8.4
+				local baseMao = if sobrado then ANDAR + 7.2 else 8.4
+				local meio = (baseMao + H - 0.5) / 2
+				local vao = H - 0.5 - baseMao
 				for _, xv in { 1.3, w - 1.3, w / 2 - 4.2, w / 2 + 4.2 } do
 					peca(m, "MaoFrancesa", Vector3.new(0.3, vao / math.cos(R(35)), 0.22), origem * CFrame.new(xv, meio, 0.12)
 						* CFrame.Angles(0, 0, R(if xv < w / 2 then 35 else -35)), MADEIRA_ESC, M.Wood, { Colide = false, Sombra = false })
@@ -739,6 +800,10 @@ return function(roblox)
 			bola(m, "Macaneta", 0.25, folha * CFrame.new((larguraPorta - 0.2) / 2 - 0.45, 0, -0.25), LATAO, M.Metal, { Colide = false, Sombra = false })
 		end
 		peca(m, "Degrau", Vector3.new(larguraPorta + 1.2, 0.65, 2), cf * CFrame.new(0, 0.33, -d / 2 - 1.4), PEDRA, M.Slate)
+		-- Marca invisível da porta (o teste da vila atravessa cada uma para ver se dá para entrar).
+		local entrada = peca(m, "Entrada", Vector3.new(larguraPorta, altPorta, 0.2), cf * CFrame.new(0, piso + altPorta / 2, -d / 2 + esp / 2), RGB(255, 255, 255),
+			M.SmoothPlastic, { Colide = false, Consulta = false, Transparencia = 1, Sombra = false })
+		entrada:SetAttribute("Piso", piso + 0.2)
 		peca(m, "Capacho", Vector3.new(larguraPorta - 1.2, 0.05, 1.2), cf * CFrame.new(0, 0.68, -d / 2 - 1.3), RGB(150, 110, 70), M.Fabric,
 			{ Colide = false, Sombra = false })
 		local lamp = origemFrente * CFrame.new(w / 2 + larguraPorta / 2 + 1.1, altPorta + 1.2, 0)
@@ -747,24 +812,213 @@ return function(roblox)
 			{ Colide = false, Transparencia = 0.4, Sombra = false })
 		peca(m, "Chapeu", Vector3.new(0.9, 0.2, 0.9), lamp * CFrame.new(0, 0.8, 1.05), FERRO, M.Metal, { Colide = false, Sombra = false })
 		local chamaPorta = peca(m, "ChamaPorta", Vector3.new(0.3, 0.45, 0.3), lamp * CFrame.new(0, 0.2, 1.05), FOGO, M.Neon, { Colide = false, Sombra = false })
-		luz(chamaPorta, LUZ_VELA, 13, 1, false)
+		if numeroCasa % 2 == 0 or interior == "taverna" then
+			luz(chamaPorta, LUZ_VELA, 13, 1, false)
+		end
 		chamaPorta:AddTag("Lobby_Chama")
 		if interior ~= "celeiro" then
 			for _, lado in { -1, 1 } do
 				vaso(m, cf * CFrame.new(lado * (larguraPorta / 2 + 1.6), 0, -d / 2 - 1.5))
 			end
 		end
+		if op.quintal then
+			if numeroCasa % 2 == 0 then
+				lenha(vila, cf * CFrame.new(w / 2 + 1.3, 0, 1) * CFrame.Angles(0, R(90), 0))
+			else
+				barril(vila, cf * CFrame.new(-w / 2 - 1.5, 0, -d / 2 + 2))
+				caixote(vila, cf * CFrame.new(-w / 2 - 1.6, 0, -d / 2 + 4.4) * CFrame.Angles(0, R(rnd(-20, 20)), 0), 1.8)
+			end
+		end
+		if NOME_LOJA[interior] then
+			placaPendurada(m, cf * CFrame.new(-(w / 2 - 3.5), piso + 9.2, -d / 2 - 1.6), NOME_LOJA[interior])
+		end
 		-- Interior (dentro = chão do assoalho, coordenadas da casa).
 		local dentro = cf * CFrame.new(0, piso + 0.2, 0)
-		local teto = H - 0.2
+		local teto = if sobrado then ANDAR - 0.4 else H - 0.2
 		local xi, zi = w / 2 - esp, d / 2 - esp -- meia largura e meia profundidade por dentro
 		local COSTAS_ESQ, COSTAS_DIR = CFrame.Angles(0, R(-90), 0), CFrame.Angles(0, R(90), 0)
 		if interior ~= "celeiro" then
-			tapete(m, dentro * CFrame.new(-0.5, 0, 0.5), math.min(w - 7, 8), math.min(d - 7, 6), escolha(TECIDO))
-			lampiaoTeto(m, cf * CFrame.new(0, topo, 0), 16)
+			tapete(m, dentro * CFrame.new(if sobrado then 1 else -0.5, 0, 0.5), math.min(w - 7, if sobrado then 6 else 8), math.min(d - 7, 6), escolha(TECIDO))
+			lampiaoTeto(m, dentro * CFrame.new(if sobrado then 1.5 else 0, teto, 0), 16)
+		end
+		if sobrado then
+			-- Escada: rampa (cunha que sobe para o fundo) com degraus em cima, junto da parede esquerda.
+			local larguraEscada = 3.2
+			local xE = -xi + larguraEscada / 2
+			local z0, z1 = -zi + 0.8, zi - 3
+			local L = z1 - z0
+			local zFuro = z0 + L * 0.32
+			local corEscada = escolha({ MADEIRA, RGB(96, 64, 40) })
+			peca(m, "Rampa", Vector3.new(larguraEscada, ANDAR, L), dentro * CFrame.new(xE, ANDAR / 2, (z0 + z1) / 2), corEscada, M.WoodPlanks,
+				{ Classe = "WedgePart" })
+			local n = 12
+			for k = 1, n do
+				local yTopo = ANDAR * k / n
+				peca(m, "Degrau", Vector3.new(larguraEscada, ANDAR / n, L / n), dentro * CFrame.new(xE, yTopo - ANDAR / (2 * n), z0 + (k - 0.5) * L / n),
+					MADEIRA_CLARA, M.Wood, { Sombra = false })
+			end
+			-- Piso de cima com o furo da escada; patamar no fundo (onde a rampa chega).
+			for _, r in retangulos(2 * xi, 2 * zi, { { 0, larguraEscada, zFuro + zi, z1 + zi } }) do
+				peca(m, "Entrepiso", Vector3.new(r[2] - r[1], 0.4, r[4] - r[3]), dentro * CFrame.new(-xi + (r[1] + r[2]) / 2, ANDAR - 0.2, -zi + (r[3] + r[4]) / 2),
+					RGB(130, 92, 58), M.WoodPlanks)
+			end
+			-- Guarda-corpo em volta do furo (o lado do patamar fica aberto).
+			local xG = -xi + larguraEscada + 0.1
+			local comp = z1 - zFuro
+			peca(m, "Corrimao", Vector3.new(0.3, 0.25, comp), dentro * CFrame.new(xG, ANDAR + 3.1, (zFuro + z1) / 2), MADEIRA_ESC, M.Wood)
+			peca(m, "Guarda", Vector3.new(0.2, 3, comp), dentro * CFrame.new(xG, ANDAR + 1.5, (zFuro + z1) / 2), RGB(0, 0, 0), M.SmoothPlastic,
+				{ Transparencia = 1, Sombra = false })
+			peca(m, "Corrimao", Vector3.new(larguraEscada, 0.25, 0.3), dentro * CFrame.new(xE, ANDAR + 3.1, zFuro - 0.1), MADEIRA_ESC, M.Wood)
+			peca(m, "Guarda", Vector3.new(larguraEscada, 3, 0.2), dentro * CFrame.new(xE, ANDAR + 1.5, zFuro - 0.1), RGB(0, 0, 0), M.SmoothPlastic,
+				{ Transparencia = 1, Sombra = false })
+			local zb = zFuro + 0.6
+			while zb < z1 - 0.2 do
+				peca(m, "Balaustre", Vector3.new(0.18, 3, 0.18), dentro * CFrame.new(xG, ANDAR + 1.5, zb), MADEIRA, M.Wood, { Colide = false, Sombra = false })
+				zb += 1.1
+			end
+			-- Quarto em cima (lado direito, longe do furo).
+			local cima = dentro * CFrame.new(0, ANDAR, 0)
+			local tetoCima = H - 0.2 - ANDAR
+			cama(m, cima * CFrame.new(xi - 2.0, 0, zi - 3.5), escolha(TECIDO))
+			criado(m, cima * CFrame.new(xi - 4.7, 0, zi - 0.8))
+			armario(m, cima * CFrame.new(xi - 1.0, 0, -zi + 2.4) * COSTAS_DIR)
+			bau(m, cima * CFrame.new(0.5, 0, -zi + 1.2) * CFrame.Angles(0, math.pi, 0))
+			tapete(m, cima * CFrame.new(1.5, 0, -0.5), math.min(w - 9, 6), 4, escolha(TECIDO))
+			lampiaoTeto(m, cima * CFrame.new(1.5, tetoCima, 0), 15)
+			moedaEm(cima * CFrame.new(1.5, 0.2, 2.2))
 		end
 		local corQuadro = escolha({ RGB(60, 90, 130), RGB(130, 90, 60), RGB(90, 60, 100) })
-		if interior == "quarto" then
+		local function cestoPaes(cfCesto)
+			cilindro(m, "Cesto", 0.8, 2, cfCesto * CFrame.new(0, 0.4, 0), RGB(170, 130, 80), M.Fabric, { Colide = false })
+			for k = 0, 4 do
+				bola(m, "Pao", 0.7, cfCesto * CFrame.Angles(0, R(k * 72), 0) * CFrame.new(0, 0.9, -0.45), escolha({ RGB(196, 140, 70), RGB(176, 116, 56) }),
+					M.SmoothPlastic, { Colide = false, Sombra = false })
+			end
+		end
+		local function saco(cfSaco, cor)
+			peca(m, "Saco", Vector3.new(1.5, 1.8, 1.1), cfSaco * CFrame.new(0, 0.9, 0), cor or RGB(214, 200, 168), M.Fabric)
+			peca(m, "Boca", Vector3.new(1.0, 0.4, 0.7), cfSaco * CFrame.new(0, 2.0, 0), (cor or RGB(214, 200, 168)):Lerp(RGB(0, 0, 0), 0.15), M.Fabric,
+				{ Colide = false, Sombra = false })
+		end
+		if interior == "padaria" then
+			-- Forno de lenha abobadado no fundo, balcão de pães na frente e mesa de sovar.
+			local cfForno = dentro * CFrame.new(xL, 0, zi - 2.2)
+			peca(m, "FornoBase", Vector3.new(4.6, 2.6, 3.8), cfForno * CFrame.new(0, 1.3, 0), TIJOLO[2], M.Brick)
+			bola(m, "Abobada", 4, cfForno * CFrame.new(0, 2.6, 0.2), TIJOLO[1], M.Brick)
+			peca(m, "BocaForno", Vector3.new(1.6, 1.1, 0.2), cfForno * CFrame.new(0, 3.0, -1.82), RGB(40, 24, 16), M.Brick, { Colide = false })
+			local brasa = peca(m, "Brasa", Vector3.new(1.3, 0.3, 0.1), cfForno * CFrame.new(0, 2.7, -1.9), RGB(255, 110, 40), M.Neon, { Colide = false, Sombra = false })
+			luz(brasa, RGB(255, 150, 70), 12, 1.3, false)
+			brasa:AddTag("Lobby_Chama")
+			cilindro(m, "CanoForno", teto - 4.4, 0.8, cfForno * CFrame.new(0, 4.4 + (teto - 4.4) / 2, 0.8), PEDRA2, M.Slate)
+			peca(m, "Pa", Vector3.new(0.15, 0.15, 4.5), cfForno * CFrame.new(-2.8, 2.2, -1.2) * CFrame.Angles(R(-35), 0, 0), MADEIRA_CLARA, M.Wood,
+				{ Colide = false, Sombra = false })
+			balcao(m, dentro * CFrame.new(xi - 3.6, 0, -zi + 4.2), 6, 3)
+			for k = 0, 2 do
+				cestoPaes(dentro * CFrame.new(xi - 5.6 + k * 2, 3.1, -zi + 4.2))
+			end
+			mesa(m, dentro * CFrame.new(0.2, 0, 1.4), MADEIRA_CLARA)
+			for k = 0, 2 do
+				saco(dentro * CFrame.new(-xi + 4.4 + k * 1.6, 0, zi - 1.0) * CFrame.Angles(0, R(rnd(-15, 15)), 0))
+			end
+			prateleira(m, dentro * CFrame.new(xi - 0.6, 0, 1.0) * COSTAS_DIR)
+		elseif interior == "ferraria" then
+			-- Forja com carvão aceso e coifa, bigorna no toco, tina d'água e as ferramentas na parede.
+			local cfForja = dentro * CFrame.new(xL, 0, zi - 2.0)
+			peca(m, "Forja", Vector3.new(4.6, 2.8, 3.4), cfForja * CFrame.new(0, 1.4, 0), PEDRA2, M.Cobblestone)
+			local carvao = peca(m, "Carvao", Vector3.new(3.4, 0.25, 2.2), cfForja * CFrame.new(0, 2.9, -0.2), RGB(255, 96, 30), M.Neon, { Colide = false, Sombra = false })
+			local fogo = Instance.new("Fire")
+			fogo.Size = 2.5
+			fogo.Heat = 5
+			fogo.Color = RGB(255, 140, 60)
+			fogo.SecondaryColor = RGB(255, 60, 20)
+			fogo.Parent = carvao
+			luz(carvao, RGB(255, 130, 60), 15, 1.6, false)
+			carvao:AddTag("Lobby_Chama")
+			peca(m, "Coifa", Vector3.new(4.2, 1.6, 3), cfForja * CFrame.new(0, 6.4, 0.2), PEDRA, M.Slate)
+			peca(m, "Duto", Vector3.new(1.8, teto - 7.2, 1.8), cfForja * CFrame.new(0, 7.2 + (teto - 7.2) / 2, 0.8), PEDRA, M.Slate)
+			peca(m, "Fole", Vector3.new(1.6, 0.7, 2.4), cfForja * CFrame.new(-3.3, 2.6, 0.2), RGB(90, 60, 40), M.Fabric)
+			local cfBig = dentro * CFrame.new(1.6, 0, 0)
+			cilindro(m, "Toco", 1.8, 1.6, cfBig * CFrame.new(0, 0.9, 0), RGB(100, 70, 44), M.Wood)
+			peca(m, "Bigorna", Vector3.new(2, 0.7, 0.9), cfBig * CFrame.new(0, 2.15, 0), RGB(60, 60, 64), M.Metal)
+			peca(m, "BigornaPe", Vector3.new(1.1, 0.5, 0.7), cfBig * CFrame.new(0, 1.85, 0), RGB(54, 54, 58), M.Metal)
+			peca(m, "Chifre", Vector3.new(0.8, 0.45, 0.45), cfBig * CFrame.new(-1.3, 2.25, 0), RGB(60, 60, 64), M.Metal, { Forma = CILINDRO })
+			peca(m, "Martelo", Vector3.new(0.14, 0.14, 1.3), cfBig * CFrame.new(0.4, 2.6, 0.1) * CFrame.Angles(0, R(30), 0), MADEIRA_CLARA, M.Wood,
+				{ Colide = false, Sombra = false })
+			peca(m, "Cabeca", Vector3.new(0.5, 0.3, 0.3), cfBig * CFrame.new(0.1, 2.62, -0.45) * CFrame.Angles(0, R(30), 0), FERRO, M.Metal,
+				{ Colide = false, Sombra = false })
+			cilindro(m, "Tina", 1.4, 2.4, dentro * CFrame.new(xi - 1.6, 0.7, -0.6), RGB(110, 76, 46), M.Wood)
+			cilindro(m, "Agua", 0.1, 2.1, dentro * CFrame.new(xi - 1.6, 1.36, -0.6), RGB(56, 90, 100), M.Glass, { Colide = false, Sombra = false, Transparencia = 0.2 })
+			-- Painel de ferramentas na parede direita.
+			local cfPainel = dentro * CFrame.new(xi - 0.15, 0, -zi + 3.6) * COSTAS_DIR
+			peca(m, "Painel", Vector3.new(4, 3, 0.2), cfPainel * CFrame.new(0, 4.5, 0), MADEIRA, M.WoodPlanks, { Colide = false })
+			for k = 0, 4 do
+				local cfF = cfPainel * CFrame.new(-1.6 + k * 0.8, 4.4, -0.2)
+				peca(m, "Cabo", Vector3.new(0.12, 2.2, 0.12), cfF, MADEIRA_CLARA, M.Wood, { Colide = false, Sombra = false })
+				peca(m, "Ferro", Vector3.new(if k % 2 == 0 then 0.5 else 0.25, 0.35, 0.12), cfF * CFrame.new(0, 1.1, 0), RGB(130, 130, 136), M.Metal,
+					{ Colide = false, Sombra = false })
+			end
+			for k = 0, 3 do
+				peca(m, "Barra", Vector3.new(3, 0.3, 0.3), dentro * CFrame.new(-0.5, 0.15 + k * 0.3, zi - 1.2 + (k % 2) * 0.3), RGB(90, 86, 84), M.Metal,
+					{ Sombra = false })
+			end
+			for k = 0, 2 do
+				peca(m, "Ferradura", Vector3.new(0.7, 0.8, 0.1), dentro * CFrame.new(xi - 0.2, 6.2, 1.2 + k * 1.1) * COSTAS_DIR, RGB(110, 108, 110), M.Metal,
+					{ Colide = false, Sombra = false })
+			end
+			barril(m, dentro * CFrame.new(xi - 1.4, 0, zi - 1.4))
+		elseif interior == "armazem" then
+			-- Armazém: balcão, prateleiras de potes, barris, sacos, caixotes de maçã e queijos.
+			balcao(m, dentro * CFrame.new(xi - 3.6, 0, -zi + 4.2), 6, 3)
+			for k = 0, 2 do
+				cilindro(m, "Queijo", 0.5, 1.1, dentro * CFrame.new(xi - 5.4 + k * 1.3, 3.45, -zi + 4.0), RGB(236, 196, 90), M.SmoothPlastic,
+					{ Colide = false, Sombra = false })
+			end
+			prateleira(m, dentro * CFrame.new(xi - 0.6, 0, 0.8) * COSTAS_DIR)
+			prateleira(m, dentro * CFrame.new(0.4, 0, zi - 0.6))
+			for k = 0, 1 do
+				local cfC = dentro * CFrame.new(-xi + 4.4 + k * 2.3, 0, -zi + 1.4)
+				caixote(m, cfC, 2)
+				for t = 0, 3 do
+					bola(m, "Maca", 0.6, cfC * CFrame.new(-0.45 + (t % 2) * 0.9, 2.2, -0.4 + math.floor(t / 2) * 0.8),
+						escolha({ RGB(190, 40, 40), RGB(160, 30, 36), RGB(120, 170, 60) }), M.SmoothPlastic, { Colide = false, Sombra = false })
+				end
+			end
+			barril(m, dentro * CFrame.new(xi - 1.4, 0, zi - 1.4))
+			barril(m, dentro * CFrame.new(xi - 3.6, 0, zi - 1.4))
+			for k = 0, 2 do
+				saco(dentro * CFrame.new(-xi + 4.4 + k * 1.6, 0, zi - 1.0) * CFrame.Angles(0, R(rnd(-15, 15)), 0), escolha({ RGB(214, 200, 168), RGB(190, 170, 130) }))
+			end
+			for k = 0, 2 do
+				peca(m, "Linguica", Vector3.new(0.3, 1.4, 0.3), dentro * CFrame.new(0.5 + k * 0.7, teto - 1, -zi + 4.2), RGB(140, 60, 50), M.SmoothPlastic,
+					{ Colide = false, Sombra = false })
+			end
+		elseif interior == "botica" then
+			-- Botica: garrafas coloridas no fundo, ervas secando no teto, almofariz e caldeirão.
+			balcao(m, dentro * CFrame.new(xi - 3.6, 0, -zi + 4.2), 6, 3)
+			garrafas(m, dentro * CFrame.new(1.6, 0, zi - 0.5), 6,
+				{ RGB(60, 150, 90), RGB(150, 40, 60), RGB(60, 80, 170), RGB(200, 160, 40), RGB(140, 60, 160) })
+			garrafas(m, dentro * CFrame.new(xi - 0.5, 0, 1.2) * COSTAS_DIR, 5, { RGB(60, 150, 90), RGB(150, 40, 60), RGB(200, 160, 40) })
+			cilindro(m, "Almofariz", 0.6, 0.8, dentro * CFrame.new(xi - 4.8, 3.5, -zi + 4.2), PEDRA3, M.Slate, { Colide = false, Sombra = false })
+			peca(m, "Pilao", Vector3.new(0.15, 0.9, 0.15), dentro * CFrame.new(xi - 4.7, 3.9, -zi + 4.2) * CFrame.Angles(0, 0, R(20)), PEDRA3, M.Slate,
+				{ Colide = false, Sombra = false })
+			local cfCald = dentro * CFrame.new(-0.6, 0, 1.6)
+			bola(m, "Caldeirao", 2.2, cfCald * CFrame.new(0, 1.2, 0), RGB(40, 40, 44), M.Metal)
+			local caldo = peca(m, "Caldo", Vector3.new(0.1, 1.5, 1.5), cfCald * CFrame.new(0, 2.2, 0) * CFrame.Angles(0, 0, R(90)), RGB(90, 220, 120), M.Neon,
+				{ Colide = false, Sombra = false, Forma = CILINDRO })
+			luz(caldo, RGB(120, 255, 150), 8, 0.8, false)
+			for k = 0, 5 do
+				peca(m, "Erva", Vector3.new(0.4, 1.2, 0.4), dentro * CFrame.new(-1.5 + k * 0.9, teto - 0.9, -1.5), escolha({ RGB(80, 120, 60), RGB(110, 130, 70) }),
+					M.Grass, { Colide = false, Sombra = false })
+			end
+			estante(m, dentro * CFrame.new(xi - 0.85, 0, zi - 3.0) * COSTAS_DIR)
+		elseif interior == "sala" and sobrado then
+			lareira(m, dentro * CFrame.new(xL, 0, zi - 1.1), teto)
+			poltrona(m, dentro * CFrame.new(xL, 0, zi - 5.6) * CFrame.Angles(0, math.pi, 0), escolha({ RGB(120, 30, 40), RGB(40, 80, 60), RGB(70, 50, 90) }))
+			mesa(m, dentro * CFrame.new(-0.6, 0, -1.4))
+			cadeira(m, dentro * CFrame.new(-0.6, 0, -3.6) * CFrame.Angles(0, math.pi, 0))
+			cadeira(m, dentro * CFrame.new(-0.6, 0, 0.8))
+			relogioPendulo(m, dentro * CFrame.new(xi - 0.6, 0, -zi + 2.4) * COSTAS_DIR)
+		elseif interior == "quarto" then
 			cama(m, dentro * CFrame.new(-xi + 2.0, 0, zi - 3.5), escolha(TECIDO))
 			criado(m, dentro * CFrame.new(-xi + 5.0, 0, zi - 0.8))
 			bau(m, dentro * CFrame.new(-xi + 2.0, 0, zi - 8.0))
@@ -809,13 +1063,7 @@ return function(roblox)
 			lampiaoTeto(m, cf * CFrame.new(-4, topo, 2), 16)
 			barril(m, dentro * CFrame.new(xi - 1.4, 0, -zi + 1.4))
 			quadro(m, dentro * CFrame.new(xi - 0.1, 5.6, -d / 5) * COSTAS_DIR, corQuadro)
-			-- Placa pendurada na frente.
-			local cfPlaca = cf * CFrame.new(-(w / 2 - 3.5), piso + 9.2, -d / 2 - 1.6)
-			peca(m, "PlacaBraco", Vector3.new(0.2, 0.2, 2.2), cfPlaca * CFrame.new(0, 1.35, 0.6), FERRO, M.Metal, { Colide = false, Sombra = false })
-			local placa = peca(m, "Placa", Vector3.new(4.6, 2.2, 0.25), cfPlaca, RGB(96, 62, 36), M.Wood, { Colide = false })
-			letreiro(placa, Enum.NormalId.Front, "TAVERNA")
-			letreiro(placa, Enum.NormalId.Back, "TAVERNA")
-			peca(m, "PlacaMoldura", Vector3.new(4.9, 2.5, 0.2), cfPlaca, MADEIRA_ESC, M.Wood, { Colide = false, Sombra = false })
+			placaPendurada(m, cf * CFrame.new(-(w / 2 - 3.5), piso + 9.2, -d / 2 - 1.6), "TAVERNA")
 		elseif interior == "celeiro" then
 			for k = 0, 5 do
 				local fila = math.floor(k / 3)
@@ -847,8 +1095,13 @@ return function(roblox)
 			quadro(m, dentro * CFrame.new(-xi + 0.1, 5.4, -d / 4) * COSTAS_ESQ, corQuadro)
 		end
 		-- Pontos: duas moedas dentro e um nascimento na frente.
-		moedaEm(cf * CFrame.new(w / 5, piso + 0.2, -d / 5))
-		moedaEm(cf * CFrame.new(w / 5, piso + 0.2, d / 5))
+		if NOME_LOJA[interior] then
+			moedaEm(cf * CFrame.new(0, piso + 0.2, -d / 5))
+			moedaEm(cf * CFrame.new(-1, piso + 0.2, 3.7))
+		else
+			moedaEm(cf * CFrame.new(w / 5, piso + 0.2, -d / 5))
+			moedaEm(cf * CFrame.new(w / 5, piso + 0.2, d / 5))
+		end
 		spawnEm(cf * CFrame.new(0, 0.2, -d / 2 - 4.5) * CFrame.Angles(0, math.pi, 0))
 		return m, cf
 	end
@@ -1266,18 +1519,27 @@ return function(roblox)
 			triangulo(m, "Capo", cf * Vector3.new(math.sin(a0) * raio, baseY, math.cos(a0) * raio), cf * Vector3.new(math.sin(a1) * raio, baseY, math.cos(a1) * raio),
 				pontaV, 0.4, RGB(84, 56, 44), M.WoodPlanks)
 		end
-		-- Pás.
+		-- Pás: modelo "Pas" com a peça invisível "Eixo" (o Z dela é o eixo do cubo); o cliente gira tudo em volta dela.
 		local cubo = cf * CFrame.new(0, y + 0.8, -5.6)
-		peca(m, "Cubo", Vector3.new(1.6, 1.6, 1.6), cubo * CFrame.Angles(0, R(90), 0), MADEIRA_ESC, M.Wood, { Forma = CILINDRO })
 		peca(m, "EixoPas", Vector3.new(2, 0.7, 0.7), cubo * CFrame.new(0, 0, 1) * CFrame.Angles(0, R(90), 0), FERRO, M.Metal, { Forma = CILINDRO })
+		local pas = Instance.new("Model")
+		pas.Name = "Pas"
+		pas.Parent = m
+		local eixo = peca(pas, "Eixo", Vector3.new(0.4, 0.4, 0.4), cubo, RGB(0, 0, 0), M.SmoothPlastic,
+			{ Colide = false, Consulta = false, Transparencia = 1, Sombra = false })
+		pas.PrimaryPart = eixo
+		local giram = { Colide = false, Consulta = false }
+		peca(pas, "Cubo", Vector3.new(1.6, 1.6, 1.6), cubo * CFrame.Angles(0, R(90), 0), MADEIRA_ESC, M.Wood, { Forma = CILINDRO, Colide = false })
 		for k = 0, 3 do
 			local braco = cubo * CFrame.new(0, 0, -0.6) * CFrame.Angles(0, 0, R(k * 90 + 20))
-			peca(m, "Vara", Vector3.new(0.45, 12, 0.35), braco * CFrame.new(0, 6.3, 0), MADEIRA_ESC, M.Wood)
-			peca(m, "Vela", Vector3.new(2.6, 8.6, 0.12), braco * CFrame.new(1.55, 7.4, -0.1), RGB(232, 220, 190), M.Fabric)
+			peca(pas, "Vara", Vector3.new(0.45, 12, 0.35), braco * CFrame.new(0, 6.3, 0), MADEIRA_ESC, M.Wood, giram)
+			peca(pas, "Vela", Vector3.new(2.6, 8.6, 0.12), braco * CFrame.new(1.55, 7.4, -0.1), RGB(232, 220, 190), M.Fabric, giram)
 			for r = 0, 4 do
-				peca(m, "Ripa", Vector3.new(2.9, 0.14, 0.2), braco * CFrame.new(1.55, 3.3 + r * 2.05, -0.2), MADEIRA, M.Wood, { Colide = false, Sombra = false })
+				peca(pas, "Ripa", Vector3.new(2.9, 0.14, 0.2), braco * CFrame.new(1.55, 3.3 + r * 2.05, -0.2), MADEIRA, M.Wood,
+					{ Colide = false, Consulta = false, Sombra = false })
 			end
-			peca(m, "Borda", Vector3.new(0.14, 8.6, 0.2), braco * CFrame.new(2.85, 7.4, -0.2), MADEIRA, M.Wood, { Colide = false, Sombra = false })
+			peca(pas, "Borda", Vector3.new(0.14, 8.6, 0.2), braco * CFrame.new(2.85, 7.4, -0.2), MADEIRA, M.Wood,
+				{ Colide = false, Consulta = false, Sombra = false })
 		end
 		for k = 0, 4 do
 			peca(m, "Saco", Vector3.new(1.5, 1.2, 1.1), cf * CFrame.new(-3 + k * 0.9, 0.6 + (k % 2) * 0.1, -6.6 + (k % 2) * 0.4)

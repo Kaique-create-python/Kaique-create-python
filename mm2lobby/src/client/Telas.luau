@@ -578,6 +578,54 @@ function Telas.preencherJogadores(UI, refs, lista)
 	return refs.botoes
 end
 
+-- Painel do ADM: o Bob Místico à esquerda (vitrine 3D que o LobbyUI põe em refs.vitrine) e a lista de quem está
+-- no servidor com o botão de dar ou tirar o boneco.
+function Telas.adm(UI, gui, dados)
+	dados = dados or {}
+	local win = UI.Janela(gui, { Name = "Fenetre", Size = Vector2.new(760, 480), Titulo = "Painel do ADM", Subtitulo = "Itens especiais",
+		Visible = dados.visivel })
+	local refs = { janela = win, botoes = {} }
+	local item = UI.Caixa(win.Corps, { Name = "Item", Size = UDim2.new(0, 236, 1, 0), Position = UDim2.fromOffset(0, 0), ZIndex = 3, Transparencia = 0.15 })
+	refs.vitrine = UI.new("Frame", { Name = "Vitrine", BackgroundTransparency = 1, Size = UDim2.new(1, -16, 0, 220), Position = UDim2.new(0.5, 0, 0, 8),
+		AnchorPoint = Vector2.new(0.5, 0), ZIndex = 4 }, item)
+	UI.Texto(item, "Bob Místico", { Name = "Nom", Fonte = "titulo", Tamanho = 24, Size = UDim2.new(1, -20, 0, 30), Position = UDim2.new(0.5, 0, 0, 244),
+		ZIndex = 6 })
+	UI.Regua(item, { Largura = 160, Position = UDim2.new(0.5, 0, 0, 266), ZIndex = 6 })
+	UI.Texto(item, "O boneco de neve do desenho. Toque para atirar o nariz de cenoura: derruba quem acertar, sem dano, só no lobby.",
+		{ Name = "Texte", Fonte = "italico", Tamanho = 15, Cor = UI.Cor.texto2, Quebra = true, Size = UDim2.new(1, -28, 0, 96),
+			Position = UDim2.new(0.5, 0, 0, 324), ZIndex = 6 })
+	refs.lista = UI.Lista(win.Corps, { Size = UDim2.new(1, -250, 1, 0), Position = UDim2.fromOffset(250, 0), Espaco = 8, RecuoTopo = 6 })
+	Telas.preencherAdm(UI, refs, dados.lista or {})
+	return refs
+end
+
+-- lista = { { userId, nome, usuario, retrato, tem, adm } }. Devolve botoes[userId] (ADMs não têm botão).
+function Telas.preencherAdm(UI, refs, lista)
+	limpar(refs.lista)
+	refs.botoes = {}
+	for ordem, j in lista do
+		local linha = UI.Caixa(refs.lista, { Name = "Joueur_" .. j.userId, Size = UDim2.new(1, -12, 0, 66), ZIndex = 3, LayoutOrder = ordem, Transparencia = 0.2 })
+		local moldura = UI.new("Frame", { Name = "Retrato", BackgroundColor3 = UI.Cor.fundo, Size = UDim2.fromOffset(48, 48), Position = UDim2.fromOffset(10, 9),
+			ZIndex = 4 }, linha)
+		UI.Canto(moldura, UDim.new(0.5, 0))
+		UI.Contorno(moldura, if j.tem then UI.Cor.latao else UI.Cor.contorno, 1.5, 0.1)
+		local foto = UI.new("ImageLabel", { Name = "Photo", BackgroundTransparency = 1, Image = j.retrato or "", Size = UDim2.fromScale(1, 1), ZIndex = 5 }, moldura)
+		UI.Canto(foto, UDim.new(0.5, 0))
+		UI.Texto(linha, j.nome, { Name = "Nom", Fonte = "tituloBold", Tamanho = 18, Size = UDim2.fromOffset(230, 22), Position = UDim2.fromOffset(70, 22),
+			AnchorPoint = Vector2.new(0, 0.5), AlignX = Enum.TextXAlignment.Left, Truncar = true, ZIndex = 6 })
+		local estado = if j.adm then string.format('<font color="%s">ADM</font> · sempre tem o Bob', OURO)
+			elseif j.tem then string.format('<font color="#9FD8A8">Tem o Bob Místico</font> · @%s', j.usuario)
+			else string.format("Sem o Bob · @%s", j.usuario)
+		UI.Texto(linha, estado, { Name = "Estado", Tamanho = 14, Cor = UI.Cor.texto2, Rich = true, Size = UDim2.fromOffset(250, 18), Position = UDim2.fromOffset(70, 45),
+			AnchorPoint = Vector2.new(0, 0.5), AlignX = Enum.TextXAlignment.Left, Truncar = true, ZIndex = 6 })
+		if not j.adm then
+			refs.botoes[j.userId] = UI.Botao(linha, { Name = "Acao", Estilo = if j.tem then "vinho" else "verde", Size = Vector2.new(128, 38),
+				Position = UDim2.new(1, -74, 0.5, 0), Texto = if j.tem then "Tirar" else "Dar o Bob", Tamanho = 16, ZIndex = 6 })
+		end
+	end
+	return refs.botoes
+end
+
 -- Pedido de troca que chegou: cartão à direita com retrato, nome, Aceitar / Recusar e a barra do tempo.
 function Telas.pedidoTroca(UI, gui, nome: string, retrato: string?)
 	local painel = UI.Painel(gui, { Name = "PedidoTroca", Size = UDim2.fromOffset(420, 156), Position = UDim2.new(1, -16, 0.5, 0),

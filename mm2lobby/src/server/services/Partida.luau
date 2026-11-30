@@ -14,15 +14,8 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Partida = {}
 
-local SONS = {
-	golpe = 9116197251, -- Knife Slashing Rope 2
-	lancar = 9125620110, -- Knife Swoosh Thick ... Throw
-	tiro = 9117399569, -- Pistol Single Shots 1
-	queda = 9113480915, -- Body Fall Thud 2
-	acerto = 9113644423, -- Burlap Rip Short (pano rasgando)
-	pegar = 9116357621, -- Machine Gun Bolt 4 (engatilhar)
-	moeda = 9113849492, -- Coins Or Keys Jingle 6
-}
+-- Ids dos sons em Config.Sons (o tiro e o corte foram enviados para a conta do dono; o resto é da biblioteca).
+local SONS = {} :: { [string]: number }
 
 local function som(pai: Instance, id: number, volume: number, alcance: number?, velocidade: number?)
 	local s = Instance.new("Sound")
@@ -63,6 +56,9 @@ type Estado = {
 function Partida.iniciar(ctx)
 	local Config, Itens, Dados = ctx.Config, ctx.Itens, ctx.Dados
 	local P = Config.Partida
+	for nome, id in Config.Sons do
+		SONS[nome] = id
+	end
 	local Modelos = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("Modelos"))
 	local mapas = ServerStorage:WaitForChild("Mapas", 10)
 	local estado: Estado? = nil
@@ -204,8 +200,8 @@ function Partida.iniciar(ctx)
 		local h = humanoideDe(vitima)
 		if raiz then
 			som(raiz, SONS.queda, 0.8, 60)
-			if como ~= "queda" then
-				som(raiz, SONS.acerto, 0.6, 40)
+			if como == "faca" then
+				som(raiz, SONS.corte, 0.75, 45, 0.82)
 			end
 		end
 		if h and h.Health > 0 then
@@ -301,7 +297,7 @@ function Partida.iniciar(ctx)
 		if not raiz then
 			return
 		end
-		som(raiz, SONS.golpe, 0.7, 50, 1.1)
+		som(raiz, SONS.corte, 0.7, 55)
 		ctx.avisarTodos("golpe", { quem = player.UserId })
 		local melhor, distancia = nil, P.alcanceGolpe
 		for outro, vivo in e.vivo do
@@ -334,7 +330,9 @@ function Partida.iniciar(ctx)
 			return
 		end
 		direcao = (direcao :: Vector3).Unit
-		som(raiz, SONS.lancar, 0.8, 70)
+		som(raiz, SONS.lancar, 0.7, 70)
+		som(raiz, SONS.corte, 0.45, 50, 1.25)
+		ctx.avisarTodos("lancar", { quem = player.UserId })
 		local item = Itens.POR_ID[tool:GetAttribute("Item") :: string] or Itens.POR_ID[Itens.PADRAO.faca]
 		local faca = Modelos.criar(item)
 		faca.Name = "FacaLancada"
@@ -429,7 +427,7 @@ function Partida.iniciar(ctx)
 		local fimTiro = if r then r.Position else origem + direcao
 		local cano = tool:FindFirstChild("Boca", true) or tool:FindFirstChild("Cano", true)
 		local de = if cano and cano:IsA("BasePart") then cano.Position else origem
-		som(raiz, SONS.tiro, 0.9, 160)
+		som(raiz, SONS.tiro, 0.55, 180)
 		ctx.avisarTodos("tiro", { de = de, ate = fimTiro, quem = player.UserId })
 		if not r or e.treino then
 			return
@@ -596,6 +594,10 @@ function Partida.iniciar(ctx)
 				c:PivotTo(CFrame.new(ponto.Position + Vector3.new(0, 3.5, 0)) * ponto.CFrame.Rotation)
 			end
 			tirarArmas(player)
+			-- Itens especiais (o Bob Místico) ficam guardados durante a partida e voltam no lobby.
+			if ctx.Especiais and ctx.Especiais.guardar then
+				ctx.Especiais.guardar(player)
+			end
 			if treino then
 				darArma(player, "faca")
 				darArma(player, "arma")
@@ -752,6 +754,9 @@ function Partida.iniciar(ctx)
 				if c and s then
 					c:PivotTo(CFrame.new(s.Position + Vector3.new(0, 3.5, 0)))
 				end
+			end
+			if ctx.Especiais and ctx.Especiais.devolver then
+				ctx.Especiais.devolver(player)
 			end
 		end
 		if preparado then

@@ -209,6 +209,12 @@ local function ler(d, chave: string)
 	if chave == "Position" and d.basePart then
 		return true, (d.props.CFrame or roblox.CFrame.new()).Position
 	end
+	if d.classe == "Attachment" and (chave == "WorldPosition" or chave == "WorldCFrame") then
+		local pai = d.pai and rawget(d.pai, INTERNO)
+		local base = if pai and pai.basePart then (pai.props.CFrame or roblox.CFrame.new()) else roblox.CFrame.new()
+		local mundo = base * (d.props.CFrame or roblox.CFrame.new())
+		return true, if chave == "WorldPosition" then mundo.Position else mundo
+	end
 	local p = real(padroes, d.classe)
 	if p then
 		local ok, valor = pcall(function()
@@ -273,6 +279,13 @@ local function definirPai(self, d, novo)
 	if d.pai == novo then
 		return
 	end
+	-- Jogador saindo de Players: PlayerRemoving antes de sair (como no Roblox).
+	if d.classe == "Player" and d.pai and rawget(d.pai, INTERNO).classe == "Players" then
+		local saindo = rawget(d.pai, INTERNO).sinais.PlayerRemoving
+		if saindo then
+			saindo:Fire(self)
+		end
+	end
 	local function lista(inst)
 		local todos = { inst }
 		local function descer(x)
@@ -307,6 +320,12 @@ local function definirPai(self, d, novo)
 	d.pai = novo
 	if novo then
 		table.insert(rawget(novo, INTERNO).filhos, self)
+		if d.classe == "Player" and rawget(novo, INTERNO).classe == "Players" then
+			local entrou = rawget(novo, INTERNO).sinais.PlayerAdded
+			if entrou then
+				entrou:Fire(self)
+			end
+		end
 		local filho = rawget(novo, INTERNO).sinais.ChildAdded
 		if filho then
 			filho:Fire(self)
@@ -1007,6 +1026,15 @@ especial("Workspace", {
 			return nil
 		end
 		return { Instance = melhor, Position = origem + dir * melhorT, Normal = melhorNormal, Distance = melhorT, Material = melhor.Material }
+	end,
+})
+-- InsertService:LoadAsset chama Mundo.carregarAsset(id) (o teste decide o que volta); sem isso, falha como sem rede.
+especial("InsertService", {
+	LoadAsset = function(_, id)
+		if Mundo.carregarAsset then
+			return Mundo.carregarAsset(id)
+		end
+		error("HttpError: sem rede no simulador")
 	end,
 })
 especial("StarterGui", {

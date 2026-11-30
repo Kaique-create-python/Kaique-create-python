@@ -16,6 +16,7 @@ local MODELO = {
 	segredos = {} :: { [string]: boolean },
 	diaria = { em = 0, sequencia = 0 },
 	trocas = 0,
+	especiais = {} :: { [string]: boolean }, -- itens que um ADM deu (ex.: boneco = true)
 }
 
 local Dados = {}
