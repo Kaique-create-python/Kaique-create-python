@@ -1,7 +1,8 @@
 """Lobby de mistério: publica o lobby no Place 122033314086516 pelo Open Cloud (para usar no Termux).
 
   python LOBBY.py chave      -> confere se a chave aceita publicar neste lugar (não muda nada no jogo)
-  python LOBBY.py instalar   -> baixa o lobby.rbxl fixado abaixo, confere o SHA-256 e publica
+  python LOBBY.py instalar   -> baixa o lobby.rbxl fixado abaixo, confere o SHA-256, publica e reinicia os servidores
+  python LOBBY.py reiniciar  -> leva quem está em servidor de versão velha para a versão nova (sem expulsar)
 
 A chave é pedida na hora (não aparece na tela). Se a colagem falhar, salve a chave num arquivo chave.txt na mesma
 pasta. O comando chave pergunta ao Roblox o que a chave pode fazer e diz o que arrumar; se der certo, pode guardar
@@ -29,6 +30,8 @@ _ROTULO = re.compile(r"^\s*(?:(?:x-api-key|api[ _-]?key|chave)\s*[:=]\s*|bearer\
 _PERMITIDOS = re.compile(r"[A-Za-z0-9+/=._-]")
 GUARDADA = os.path.join(os.path.expanduser("~"), ".lobby_chave")
 INSPECIONAR = "https://apis.roblox.com/api-keys/v1/introspect"
+MENSAGEM = f"https://apis.roblox.com/messaging-service/v1/universes/{UNIVERSE_ID}/topics/LobbyAtualizar"
+VERSAO_SALVA = os.path.join(os.path.expanduser("~"), ".lobby_versao")
 
 
 def limpar_chave(bruta):
@@ -143,6 +146,9 @@ def inspecionar(chave):
         if "place" in nome.lower() and any("write" in o.lower() for o in operacoes):
             if not alvos or "*" in alvos or str(UNIVERSE_ID) in alvos:
                 publica = True
+    if escopos and not any("messaging" in str(e.get("name", "")).lower() for e in escopos):
+        print(" ! Para o comando reiniciar, a chave também precisa de universe-messaging-service > Publish "
+              f"no experience {UNIVERSE_ID} (o instalar funciona sem isso).")
     if escopos and not publica:
         print(f" ✗ A chave não tem a permissão de publicar neste jogo. Edite a chave > Add API System > "
               f"universe-places > Write, e escolha o experience {UNIVERSE_ID}.")
@@ -187,6 +193,35 @@ def chave_cmd():
         print("Guardada em ~/.lobby_chave (só você lê).")
 
 
+def reiniciar(chave, versao):
+    """Manda os servidores abertos com versão mais velha levarem os jogadores para a versão nova."""
+    corpo = json.dumps({"message": str(versao)}).encode()
+    codigo, texto = pedido(MENSAGEM, chave, corpo, "application/json")
+    if codigo == 200:
+        print(f"✓ Servidores avisados: quem estiver numa versão anterior à {versao} vai para a nova em ~5 segundos.")
+        return True
+    if codigo == 401:
+        print("O Roblox recusou a chave (401). Rode python LOBBY.py chave para ver o que há de errado.")
+    elif codigo == 403:
+        print(f"A chave não pode mandar o aviso para os servidores ({codigo}). Edite a chave > Add API System > "
+              f"universe-messaging-service > Publish, escolha o experience {UNIVERSE_ID} e rode: python LOBBY.py reiniciar")
+    else:
+        explicar(codigo, texto)
+    print("Outra saída: no site create.roblox.com, no menu (…) do lugar, use 'Restart Servers'.")
+    return False
+
+
+def reiniciar_cmd(argumentos):
+    versao = argumentos[0] if argumentos else None
+    if versao is None and os.path.exists(VERSAO_SALVA):
+        with open(VERSAO_SALVA, encoding="utf-8") as f:
+            versao = f.read().strip()
+    if not versao or not str(versao).isdigit():
+        sys.exit("Diga a versão publicada: python LOBBY.py reiniciar 12 (o número aparece no fim do instalar).")
+    if not reiniciar(pedir_chave(), int(versao)):
+        sys.exit(1)
+
+
 def instalar_cmd():
     print("Baixando o lobby…")
     with urllib.request.urlopen(ARQUIVO, timeout=120) as resposta:
@@ -202,7 +237,12 @@ def instalar_cmd():
             versao = json.loads(texto).get("versionNumber")
         except ValueError:
             versao = None
-        print(f"Publicado! Versão {versao}. Entre no jogo; para ver erros do servidor digite /console no chat.")
+        print(f"Publicado! Versão {versao}. Para ver erros do servidor, digite /console no chat do jogo.")
+        if isinstance(versao, int):
+            with open(VERSAO_SALVA, "w", encoding="utf-8") as f:
+                f.write(str(versao))
+            print("Avisando os servidores abertos para irem para a versão nova…")
+            reiniciar(chave, versao)
     else:
         explicar(codigo, texto)
         if codigo in (401, 403):
@@ -213,6 +253,9 @@ def instalar_cmd():
 
 if __name__ == "__main__":
     comandos = {"chave": chave_cmd, "instalar": instalar_cmd}
-    if len(sys.argv) != 2 or sys.argv[1] not in comandos:
-        sys.exit("Uso: python LOBBY.py chave | python LOBBY.py instalar")
-    comandos[sys.argv[1]]()
+    if len(sys.argv) >= 2 and sys.argv[1] == "reiniciar":
+        reiniciar_cmd(sys.argv[2:])
+    elif len(sys.argv) == 2 and sys.argv[1] in comandos:
+        comandos[sys.argv[1]]()
+    else:
+        sys.exit("Uso: python LOBBY.py chave | python LOBBY.py instalar | python LOBBY.py reiniciar [versão]")

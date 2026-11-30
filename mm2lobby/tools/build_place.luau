@@ -47,7 +47,7 @@ local server = pasta(game:GetService("ServerScriptService"), "Server")
 script("Script", server, "Main", "src/server/Main.server.luau")
 script("ModuleScript", pasta(server, "Modules"), "ProfileStore", "src/server/ProfileStore.luau")
 local servicos = pasta(server, "Services")
-for _, nome in { "Dados", "Rodada", "Baus", "Trocas", "Placares", "Obby", "Segredos", "Assentos" } do
+for _, nome in { "Dados", "Rodada", "Baus", "Trocas", "Placares", "Obby", "Segredos", "Assentos", "Atualizacao" } do
 	script("ModuleScript", servicos, nome, "src/server/services/" .. nome .. ".luau")
 end
 
