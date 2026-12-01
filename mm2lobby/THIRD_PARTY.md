@@ -11,3 +11,4 @@
 - Tiro do revólver: efeito sonoro de tiro de "Dragon Studio" (Pixabay, Licença de Conteúdo Pixabay), enviado ao Roblox como asset 92489548043250.
 - Corte da faca: efeito "slashkut" de freesound via Pixabay (Licença de Conteúdo Pixabay), enviado ao Roblox como asset 94455718694816.
 - Os arquivos MP3 originais não ficam no repositório (a licença não permite redistribuir o arquivo como está).
+- Chiado do pato de borracha (habilidade do assassino): arquivo MP3 enviado pelo dono do jogo, que responde pela origem e pela licença; enviado ao Roblox pela Open Cloud como asset 117649607669179. O MP3 não fica no repositório.

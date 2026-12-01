@@ -17,6 +17,8 @@ local MODELO = {
 	diaria = { em = 0, sequencia = 0 },
 	trocas = 0,
 	especiais = {} :: { [string]: boolean }, -- itens que um ADM deu (ex.: boneco = true)
+	habilidades = {} :: { [string]: boolean }, -- habilidades compradas (o ADM tem todas sem comprar)
+	habilidade = "", -- a equipada ("" = nenhuma)
 }
 
 local Dados = {}

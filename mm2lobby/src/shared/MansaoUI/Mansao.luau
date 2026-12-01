@@ -541,6 +541,86 @@ function M.Modelos.moedas(n)
 	return m
 end
 
+-- Raio (ícone das habilidades e da Velocidade): três barras douradas em zigue-zague com a ponta embaixo.
+function M.Modelos.raio()
+	local m = Instance.new("Model")
+	m.Name = "Raio"
+	local ouro, claro = RGB(255, 196, 60), RGB(255, 236, 150)
+	-- Dois traços paralelos inclinados ligados por um degrau para a direita: o "Z" do raio.
+	peca(m, "Cima", Vector3.new(0.52, 1.32, 0.3), CFrame.new(0.15, 0.62, 0) * CFrame.Angles(0, 0, math.rad(-27)), ouro, Enum.Material.Neon)
+	peca(m, "Meio", Vector3.new(0.86, 0.34, 0.3), CFrame.new(0.08, 0.04, 0) * CFrame.Angles(0, 0, math.rad(8)), ouro, Enum.Material.Neon)
+	peca(m, "Baixo", Vector3.new(0.38, 1.42, 0.3), CFrame.new(-0.02, -0.6, 0) * CFrame.Angles(0, 0, math.rad(-27)), ouro, Enum.Material.Neon)
+	peca(m, "Ponta", Vector3.new(0.2, 0.2, 0.3), CFrame.new(-0.33, -1.24, 0) * CFrame.Angles(0, 0, math.rad(45)), claro, Enum.Material.Neon)
+	peca(m, "Brilho", Vector3.new(0.12, 0.95, 0.06), CFrame.new(0.08, 0.66, -0.16) * CFrame.Angles(0, 0, math.rad(-27)), claro, Enum.Material.Neon)
+	return m
+end
+-- Olho do Raio-X: branco, íris azul acesa, pupila e raios em volta.
+function M.Modelos.olho()
+	local m = Instance.new("Model")
+	m.Name = "Olho"
+	local azul = RGB(90, 200, 255)
+	peca(m, "Branco", Vector3.new(1.5, 1.5, 1.5), CFrame.new(), RGB(244, 244, 248), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	local frente = CFrame.Angles(0, math.rad(90), 0)
+	peca(m, "Iris", Vector3.new(0.1, 0.82, 0.82), CFrame.new(0, 0, -0.7) * frente, azul, Enum.Material.Neon, Enum.PartType.Cylinder)
+	peca(m, "Pupila", Vector3.new(0.12, 0.38, 0.38), CFrame.new(0, 0, -0.75) * frente, RGB(14, 16, 22), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	peca(m, "Reflexo", Vector3.new(0.14, 0.14, 0.14), CFrame.new(0.14, 0.16, -0.8), RGB(255, 255, 255), Enum.Material.Neon, Enum.PartType.Ball)
+	for i = 0, 7 do
+		local a = math.rad(i * 45)
+		peca(m, "Raio", Vector3.new(0.1, 0.42, 0.06), CFrame.new(math.sin(a) * 1.08, math.cos(a) * 1.08, -0.3) * CFrame.Angles(0, 0, -a), azul,
+			Enum.Material.Neon)
+	end
+	return m
+end
+-- Fantasma: corpo branco meio transparente, barra ondulada, olhos e boca escuros.
+function M.Modelos.fantasma()
+	local m = Instance.new("Model")
+	m.Name = "Fantasma"
+	local branco = RGB(222, 232, 255)
+	peca(m, "Cabeca", Vector3.new(1.6, 1.6, 1.6), CFrame.new(0, 0.35, 0), branco, Enum.Material.Neon, Enum.PartType.Ball, 0.08)
+	peca(m, "Corpo", Vector3.new(1.05, 1.6, 1.6), CFrame.new(0, -0.3, 0) * CFrame.Angles(0, 0, math.rad(90)), branco, Enum.Material.Neon,
+		Enum.PartType.Cylinder, 0.08)
+	for i = 0, 3 do
+		peca(m, "Barra", Vector3.new(0.48, 0.48, 0.48), CFrame.new(-0.6 + i * 0.4, -0.82 + (i % 2) * 0.06, 0), branco, Enum.Material.Neon,
+			Enum.PartType.Ball, 0.08)
+	end
+	for _, x in { -0.3, 0.3 } do
+		peca(m, "Olho", Vector3.new(0.26, 0.34, 0.1), CFrame.new(x, 0.5, -0.76), RGB(28, 26, 40), Enum.Material.SmoothPlastic)
+	end
+	peca(m, "Boca", Vector3.new(0.3, 0.3, 0.3), CFrame.new(0, 0.05, -0.74), RGB(28, 26, 40), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	return m
+end
+-- Pato de borracha (ícone e o pato da habilidade): corpo e cabeça amarelos, bico laranja, olhos, asas e o rabinho.
+-- A frente (bico) olha para -Z.
+function M.Modelos.pato()
+	local m = Instance.new("Model")
+	m.Name = "PatoDeBorracha"
+	local amarelo, escuro, laranja = RGB(255, 212, 44), RGB(236, 176, 24), RGB(255, 128, 32)
+	local corpo = peca(m, "Corpo", Vector3.new(1.5, 1.5, 1.5), CFrame.new(0, 0, 0.12), amarelo, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	peca(m, "Traseiro", Vector3.new(1.3, 1.3, 1.3), CFrame.new(0, 0.05, 0.5), amarelo, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	peca(m, "Rabo", Vector3.new(0.5, 0.5, 0.5), CFrame.new(0, 0.45, 1.02), amarelo, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	peca(m, "Cabeca", Vector3.new(1, 1, 1), CFrame.new(0, 0.82, -0.36), amarelo, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	peca(m, "Bico", Vector3.new(0.56, 0.16, 0.46), CFrame.new(0, 0.74, -0.94), laranja, Enum.Material.SmoothPlastic)
+	peca(m, "BicoBaixo", Vector3.new(0.46, 0.1, 0.36), CFrame.new(0, 0.64, -0.9), RGB(230, 104, 24), Enum.Material.SmoothPlastic)
+	for _, x in { -0.25, 0.25 } do
+		peca(m, "Olho", Vector3.new(0.17, 0.17, 0.17), CFrame.new(x, 0.97, -0.77), RGB(18, 16, 14), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		peca(m, "Brilho", Vector3.new(0.06, 0.06, 0.06), CFrame.new(x + 0.03, 1.01, -0.85), RGB(255, 255, 255), Enum.Material.Neon, Enum.PartType.Ball)
+		peca(m, "Asa", Vector3.new(0.62, 0.62, 0.62), CFrame.new(x * 2.85, 0.05, 0.2), escuro, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	end
+	m.PrimaryPart = corpo
+	return m
+end
+-- O mesmo pato para ícone (miniatura): o amarelo aceso, porque a luz da miniatura deixa o amarelo cor de oliva.
+function M.Modelos.patoIcone()
+	local m = M.Modelos.pato()
+	for _, x in m:GetDescendants() do
+		if x:IsA("BasePart") and (x.Name == "Corpo" or x.Name == "Traseiro" or x.Name == "Rabo" or x.Name == "Cabeca" or x.Name == "Asa") then
+			x.Material = Enum.Material.Neon
+			x.Color = if x.Name == "Asa" then RGB(246, 190, 30) else RGB(255, 214, 50)
+		end
+	end
+	return m
+end
+
 -- Gira o modelo (3/4) e enquadra a câmera. Devolve o ViewportFrame.
 function M.Miniatura(pai, modelo, p)
 	p = p or {}

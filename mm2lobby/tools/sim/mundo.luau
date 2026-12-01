@@ -309,15 +309,22 @@ local function definirPai(self, d, novo)
 			a = rawget(a, INTERNO).pai
 		end
 	end
-	if d.pai then
-		avisarAncestrais(d.pai, "DescendantRemoving")
-		local irmaos = rawget(d.pai, INTERNO).filhos
+	local antigo = d.pai
+	if antigo then
+		avisarAncestrais(antigo, "DescendantRemoving")
+		local irmaos = rawget(antigo, INTERNO).filhos
 		local i = table.find(irmaos, self)
 		if i then
 			table.remove(irmaos, i)
 		end
 	end
 	d.pai = novo
+	if antigo then
+		local removido = rawget(antigo, INTERNO).sinais.ChildRemoved
+		if removido then
+			removido:Fire(self)
+		end
+	end
 	if novo then
 		table.insert(rawget(novo, INTERNO).filhos, self)
 		if d.classe == "Player" and rawget(novo, INTERNO).classe == "Players" then

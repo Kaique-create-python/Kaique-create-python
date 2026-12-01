@@ -120,6 +120,19 @@ lancar:FindFirstChild("Texte").Position = UDim2.new(0.5, 0, 1, -18)
 UI.Miniatura(lancar, Modelos.criar(Itens.POR_ID[Itens.PADRAO.faca]), { Size = UDim2.fromOffset(62, 62), Position = UDim2.fromScale(0.5, 0.42), ZIndex = 9,
 	Giro = CFrame.Angles(0, 0, math.rad(40)) * CFrame.Angles(math.rad(-10), math.rad(-15), 0), Folga = 0.7 })
 lancar.Visible = false
+-- Botão da habilidade equipada (ao lado do Lançar): ícone 3D, nome e a recarga contando por cima. F no PC.
+local HAB = Config.Habilidades
+local ICONE_HAB = { velocidade = "raio", raiox = "olho", fantasma = "fantasma", pato = "patoIcone" }
+local NOME_CURTO = { pato = "Pato" }
+local botaoHab = UI.Botao(canto, { Name = "Habilidade", Estilo = "escuro", Size = Vector2.new(84, 84), Position = UDim2.new(1, -158, 1, -112),
+	Texto = "", Tamanho = 12, Fonte = "forte", ZIndex = 6, Raio = 42 })
+botaoHab:FindFirstChild("Texte").Position = UDim2.new(0.5, 0, 1, -14)
+local recargaHab = UI.new("Frame", { Name = "Recarga", BackgroundColor3 = RGB(0, 0, 0), BackgroundTransparency = 0.4, BorderSizePixel = 0,
+	Size = UDim2.fromScale(1, 1), ZIndex = 14, Visible = false }, botaoHab)
+UI.Canto(recargaHab, UDim.new(0.5, 0))
+local contaHab = UI.Texto(recargaHab, "", { Name = "Conta", Fonte = "tituloBold", Tamanho = 28, Size = UDim2.fromScale(1, 1),
+	Position = UDim2.fromScale(0.5, 0.5), ZIndex = 15 })
+botaoHab.Visible = false
 
 -- =====================================================================================================
 -- Armas: golpe, lançamento e tiro (a mira vai para o servidor, que confere tudo)
@@ -255,13 +268,10 @@ end
 -- próximo toque no mundo lança para lá; no PC lança direto para o mouse (E, Q ou o botão).
 local mirandoLancar = false
 local prazoMira = 0
-local avisoMira = UI.Fita(gui, "Toque onde quer lançar a faca", { Name = "MiraLancar", Altura = 40, Largura = 330, Tamanho = 18,
-	Position = UDim2.new(0.5, 0, 0, 132), Fonte = "forte" })
-avisoMira.Visible = false
+-- Sem aviso no meio da tela (atrapalhava): só o próprio botão muda para "Toque!" enquanto a mira está armada.
 local function marcarMira(ligada: boolean)
 	mirandoLancar = ligada
 	prazoMira = os.clock() + 6
-	avisoMira.Visible = ligada
 	local texto = lancar:FindFirstChild("Texte")
 	if texto and texto:IsA("TextLabel") then
 		texto.Text = if ligada then "Toque!" else "Lançar"
@@ -425,11 +435,63 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 Motion.BindButton(lancar, 1.02, sons, lancarFaca)
+
+-- Habilidade: o botão mira no meio da tela (celular) ou no mouse (PC); o servidor confere papel, partida e recarga.
+local function usarHabilidade()
+	if not botaoHab.Visible then
+		return
+	end
+	if workspace:GetServerTimeNow() < (player:GetAttribute("HabilidadePronta") or 0) then
+		Motion.Float(botaoHab, "Recarregando…", C.pergaminho)
+		return
+	end
+	local tela = if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then centroDaTela() else telaDaMira()
+	acao:FireServer("habilidadeUsar", (mirarEm(tela)))
+end
+Motion.BindButton(botaoHab, 1.02, sons, usarHabilidade)
+local habMostrada, habEstado = nil, nil
+RunService.Heartbeat:Connect(function()
+	local id = player:GetAttribute("Habilidade")
+	local h = if type(id) == "string" then HAB.lista[id] else nil
+	local papel = player:GetAttribute("Papel")
+	local mostrar = h ~= nil and player:GetAttribute("NaPartida") == true and (papel == "treino" or table.find(h.quem, papel) ~= nil)
+	botaoHab.Visible = mostrar
+	if not mostrar or not h then
+		return
+	end
+	if habMostrada ~= id then
+		habMostrada = id
+		local velho = botaoHab:FindFirstChild("Miniatura")
+		if velho then
+			velho:Destroy()
+		end
+		local construtor = UI.Modelos[ICONE_HAB[id] or ""]
+		if construtor then
+			UI.Miniatura(botaoHab, construtor(), { Size = UDim2.fromOffset(50, 50), Position = UDim2.fromScale(0.5, 0.42), ZIndex = 9, Folga = 0.8 })
+		end
+		UI.SetButtonText(botaoHab, NOME_CURTO[id] or h.nome)
+	end
+	local agora = workspace:GetServerTimeNow()
+	local fim, pronta = player:GetAttribute("HabilidadeFim") or 0, player:GetAttribute("HabilidadePronta") or 0
+	local estadoAgora = if agora < fim then "ativa" elseif agora < pronta then "recarga" else "pronta"
+	if estadoAgora ~= habEstado then
+		habEstado = estadoAgora
+		UI.Recolor(botaoHab, if estadoAgora == "ativa" then "ouro" else "escuro")
+		recargaHab.Visible = estadoAgora == "recarga"
+	end
+	if estadoAgora == "recarga" then
+		contaHab.Text = tostring(math.ceil(pronta - agora))
+	end
+end)
+
 UserInputService.InputBegan:Connect(function(entrada, ocupado)
 	if not ocupado and (entrada.KeyCode == Enum.KeyCode.E or entrada.KeyCode == Enum.KeyCode.Q) then
 		lancarFaca()
+	elseif not ocupado and entrada.KeyCode == Enum.KeyCode.F then
+		usarHabilidade()
 	end
 end)
+
 
 local ligadas = setmetatable({}, { __mode = "k" })
 local function ligarFerramenta(tool: Instance)
@@ -742,6 +804,171 @@ function tratar.bonecoAcerto(d)
 			h:ChangeState(Enum.HumanoidStateType.GettingUp)
 		end
 	end)
+end
+
+-- =====================================================================================================
+-- Habilidades: raio-x (contorno através das paredes, só aqui), o pato de borracha pulando e o próprio fantasma
+-- =====================================================================================================
+local raioxAte = 0
+local contornos = {}
+RunService.Heartbeat:Connect(function()
+	if os.clock() < raioxAte then
+		for _, outro in Players:GetPlayers() do
+			local c = outro.Character
+			if outro ~= player and c and not contornos[c] then
+				local contorno = Instance.new("Highlight")
+				contorno.Name = "RaioX"
+				contorno.FillColor = RGB(110, 200, 255)
+				contorno.FillTransparency = 0.6
+				contorno.OutlineColor = RGB(225, 245, 255)
+				contorno.OutlineTransparency = 0
+				contorno.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+				contorno.Adornee = c
+				contorno.Parent = c
+				contornos[c] = contorno
+			end
+		end
+	elseif next(contornos) then
+		for _, contorno in contornos do
+			contorno:Destroy()
+		end
+		table.clear(contornos)
+	end
+end)
+function tratar.raiox(d)
+	raioxAte = os.clock() + (tonumber(d.duracao) or 8)
+end
+
+-- Pato de borracha: pula atrás de quem ele segue (ou em volta do ponto da mira), chia a cada pulo e some no fim.
+-- Quem lançou vê a pessoa marcada (contorno vermelho através das paredes) enquanto o pato segue.
+local PULO_PATO, ALTURA_PATO, VEL_PATO = 0.45, 1.6, 30
+local function chaoEm(pos: Vector3, ignorar: { Instance }): number?
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = ignorar
+	local r = workspace:Raycast(pos + Vector3.new(0, 6, 0), Vector3.new(0, -40, 0), params)
+	return if r then r.Position.Y else nil
+end
+function tratar.pato(d)
+	if typeof(d.de) ~= "Vector3" then
+		return
+	end
+	local modelo = UI.Modelos.pato()
+	modelo.Name = "PatoDeBorracha"
+	local partes, relativos = {}, {}
+	for _, x in modelo:GetDescendants() do
+		if x:IsA("BasePart") then
+			x.Anchored, x.CanCollide, x.CanQuery, x.CanTouch = true, false, false, false
+			table.insert(partes, x)
+			table.insert(relativos, x.CFrame)
+		end
+	end
+	local chiado = Instance.new("Sound")
+	chiado.Name = "Chiado"
+	chiado.SoundId = "rbxassetid://" .. Config.Sons.pato
+	chiado.Volume = HAB.lista.pato.volume
+	chiado.RollOffMode = Enum.RollOffMode.InverseTapered
+	chiado.RollOffMinDistance = 6
+	chiado.RollOffMaxDistance = 80
+	chiado.Parent = modelo.PrimaryPart
+	modelo.Parent = workspace
+	local alvo = if type(d.alvo) == "number" then Players:GetPlayerByUserId(d.alvo) else nil
+	local destino: Vector3 = if typeof(d.destino) == "Vector3" then d.destino else d.de
+	local ate = tonumber(d.ate) or (workspace:GetServerTimeNow() + HAB.lista.pato.duracao)
+	local marca: Highlight? = nil
+	if d.quem == player.UserId and alvo and alvo.Character then
+		marca = Instance.new("Highlight")
+		marca.Name = "Marcado"
+		marca.FillColor = RGB(255, 70, 70)
+		marca.FillTransparency = 0.55
+		marca.OutlineColor = RGB(255, 200, 120)
+		marca.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		marca.Adornee = alvo.Character
+		marca.Parent = alvo.Character
+	end
+	local ignorar: { Instance } = { modelo }
+	for _, p in Players:GetPlayers() do
+		if p.Character then
+			table.insert(ignorar, p.Character)
+		end
+	end
+	local pos: Vector3 = d.de
+	local olhar = Vector3.new(0, 0, -1)
+	local fase = 0
+	local chao = chaoEm(pos, ignorar) or (pos.Y - 3)
+	chiado:Play()
+	local conexao: RBXScriptConnection
+	conexao = RunService.RenderStepped:Connect(function(dt)
+		if workspace:GetServerTimeNow() >= ate or not modelo.Parent then
+			conexao:Disconnect()
+			if marca then
+				marca:Destroy()
+			end
+			for _, x in partes do
+				TweenService:Create(x, TweenInfo.new(0.25), { Transparency = 1 }):Play()
+			end
+			task.delay(0.3, function()
+				modelo:Destroy()
+			end)
+			return
+		end
+		local meta = destino
+		local oc = alvo and alvo.Character
+		local raizAlvo = oc and oc:FindFirstChild("HumanoidRootPart")
+		if raizAlvo and raizAlvo:IsA("BasePart") then
+			meta = raizAlvo.Position - raizAlvo.CFrame.LookVector * 2.6 + raizAlvo.CFrame.RightVector * 1.2
+		else
+			local t = os.clock() * 1.6
+			meta = destino + Vector3.new(math.cos(t) * 2, 0, math.sin(t) * 2)
+		end
+		local plano = Vector3.new(meta.X - pos.X, 0, meta.Z - pos.Z)
+		if plano.Magnitude > 0.05 then
+			pos += plano.Unit * math.min(plano.Magnitude, VEL_PATO * dt)
+			olhar = plano.Unit
+		end
+		fase += dt / PULO_PATO
+		if fase >= 1 then
+			fase -= 1
+			chiado:Play() -- cada pulo chia
+			chao = chaoEm(pos, ignorar) or chao
+		end
+		local y = chao + 0.75 + math.sin(fase * math.pi) * ALTURA_PATO
+		local onde = Vector3.new(pos.X, y, pos.Z)
+		local base = CFrame.lookAt(onde, onde + olhar)
+		local quadros = table.create(#partes)
+		for i, rel in relativos do
+			quadros[i] = base * rel
+		end
+		workspace:BulkMoveTo(partes, quadros, Enum.BulkMoveMode.FireCFrameChanged)
+	end)
+end
+
+-- Fantasma: para os outros você some (o servidor some com as peças); na sua tela você se vê meio transparente.
+local function verFantasma(c: Model)
+	local function aplicar()
+		if not c:GetAttribute("Invisivel") then
+			return
+		end
+		for _, x in c:GetDescendants() do
+			local antes = x:GetAttribute("TranspAntes")
+			if type(antes) == "number" and antes < 1 and (x:IsA("BasePart") or x:IsA("Decal")) then
+				(x :: any).Transparency = math.max(antes, 0.6)
+			end
+		end
+	end
+	c:GetAttributeChangedSignal("Invisivel"):Connect(function()
+		task.delay(0.1, aplicar)
+		task.delay(0.5, aplicar)
+	end)
+	c.DescendantAdded:Connect(function()
+		if c:GetAttribute("Invisivel") then
+			task.delay(0.1, aplicar)
+		end
+	end)
+end
+player.CharacterAdded:Connect(verFantasma)
+if player.Character then
+	verFantasma(player.Character)
 end
 
 -- =====================================================================================================

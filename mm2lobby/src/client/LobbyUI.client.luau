@@ -58,7 +58,8 @@ local function cronometro(segundos: number): string
 end
 
 -- O que o servidor mandou por último (só para desenhar).
-local estado = { moedas = 0, inventario = {}, equipado = {}, segredos = {}, obby = { melhor = 0 }, diaria = { em = 0, sequencia = 0 }, stats = {} }
+local estado = { moedas = 0, inventario = {}, equipado = {}, segredos = {}, obby = { melhor = 0 }, diaria = { em = 0, sequencia = 0 }, stats = {},
+	habilidades = { possui = {}, equipada = "", adm = false } }
 local sujo = { inventario = true, segredos = true }
 
 -- =====================================================================================================
@@ -432,6 +433,29 @@ end, function()
 		atualizarSegredos()
 	end
 end)
+
+-- =====================================================================================================
+-- Habilidades: comprar com moedas, equipar uma (o ADM já tem todas)
+-- =====================================================================================================
+local hab, menuHabilidades
+local function atualizarHabilidades()
+	local h = estado.habilidades
+	Telas.preencherHabilidades(UI, hab, Config, { possui = h.possui, equipada = h.equipada, adm = h.adm, moedas = estado.moedas })
+end
+_, hab, menuHabilidades = janela("MenuHabilidades", function(gui)
+	return Telas.habilidades(UI, gui, Config, { moedas = "0" })
+end, atualizarHabilidades)
+for id, botao in hab.botoes do
+	ligar(botao, function()
+		local qual = botao:GetAttribute("Acao")
+		if qual == "comprar" then
+			acao:FireServer("habilidadeComprar", id)
+		elseif qual == "equipar" then
+			acao:FireServer("habilidadeEquipar", id)
+		end
+	end, botao:FindFirstAncestorOfClass("ScreenGui"):FindFirstChild("Sons"))
+end
+atualizarHabilidades()
 
 -- =====================================================================================================
 -- Trocas: lista de jogadores, pedido recebido e a janela da troca
@@ -1037,15 +1061,16 @@ end), sonsHud)
 ligar(hud.menu.Inventario, seLivre(menuItens.Open), sonsHud)
 ligar(hud.menu.Trocas, seLivre(menuJogadores.Open), sonsHud)
 ligar(hud.menu.Segredos, seLivre(menuSegredos.Open), sonsHud)
+ligar(hud.menu.Habilidades, seLivre(menuHabilidades.Open), sonsHud)
 
 -- Botão do painel do ADM no menu da esquerda (só aparece para quem é ADM).
 local function botaoAdm()
 	if not player:GetAttribute("Adm") or hud.menu.Adm or not menuEsquerda then
 		return
 	end
-	local b = UI.Botao(menuEsquerda, { Name = "Adm", Estilo = "escuro", Size = Vector2.new(196, 50), Position = UDim2.fromOffset(98, 25 + 5 * 58),
+	local b = UI.Botao(menuEsquerda, { Name = "Adm", Estilo = "escuro", Size = Vector2.new(196, 50), Position = UDim2.fromOffset(98, 25 + 6 * 58),
 		Texto = "Painel ADM", Tamanho = 19, AlignX = Enum.TextXAlignment.Left, Recuo = 46 })
-	menuEsquerda.Size = UDim2.fromOffset(200, 348)
+	menuEsquerda.Size = UDim2.fromOffset(200, 406)
 	UI.Miniatura(b, Modelos.boneco(), { Size = UDim2.fromOffset(46, 46), Position = UDim2.new(0, 28, 0.5, 0), ZIndex = 9, Folga = 0.85,
 		Giro = CFrame.Angles(math.rad(-8), math.rad(-25), 0) })
 	hud.menu.Adm = b
@@ -1075,6 +1100,7 @@ function tratar.estado(d)
 	mostrarMoedas(estado.moedas)
 	atualizarLoja()
 	atualizarDiaria()
+	atualizarHabilidades()
 	sujo.inventario, sujo.segredos = true, true
 	if menuItens.IsOpen then
 		atualizarInventario()
@@ -1085,6 +1111,11 @@ function tratar.estado(d)
 	if sessao then
 		atualizarTroca()
 	end
+end
+function tratar.habilidades(d)
+	estado.habilidades = { possui = if type(d.possui) == "table" then d.possui else {}, equipada = if type(d.equipada) == "string" then d.equipada else "",
+		adm = d.adm == true }
+	atualizarHabilidades()
 end
 function tratar.moedas(d)
 	Motion.Float(hud.moedas, "+" .. numero(d.quantia or 0), OURO)
@@ -1120,7 +1151,7 @@ function tratar.troca(d)
 	local nova = not sessao or sessao.id ~= d.id
 	sessao = d
 	if nova then
-		for _, menu in { menuLoja, menuItens, menuDiaria, menuSegredos, menuJogadores, menuAdm } do
+		for _, menu in { menuLoja, menuItens, menuDiaria, menuSegredos, menuJogadores, menuAdm, menuHabilidades } do
 			menu.Close()
 		end
 		if pedidoAtual then

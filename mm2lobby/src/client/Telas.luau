@@ -125,7 +125,7 @@ function Telas.hud(UI, gui, dados)
 	refs.obby.Visible = dados.obby ~= nil
 
 	-- Menu: plaquinhas de madeira com miniatura 3D e o nome em letra serifada.
-	local menu = UI.new("Frame", { Name = "MenuGauche", BackgroundTransparency = 1, Size = UDim2.fromOffset(200, 290),
+	local menu = UI.new("Frame", { Name = "MenuGauche", BackgroundTransparency = 1, Size = UDim2.fromOffset(200, 348),
 		Position = UDim2.new(0, 14, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5) }, gui)
 	table.insert(refs.escala, UI.new("UIScale", { Name = "WindowScale" }, menu))
 	local itens = {
@@ -134,6 +134,7 @@ function Telas.hud(UI, gui, dados)
 		{ "Inventario", "Itens", nil },
 		{ "Trocas", "Trocas", "carta" },
 		{ "Segredos", "Segredos", "lupa" },
+		{ "Habilidades", "Habilidades", "raio" },
 	}
 	refs.menu = {}
 	for i, b in itens do
@@ -209,6 +210,87 @@ function Telas.baus(UI, gui, Itens, dados)
 		refs.cartoes[bau.id] = botao
 	end
 	return refs
+end
+
+-- Habilidades: um cartão por habilidade com o ícone 3D, o que faz, tempo, recarga, quem usa e o botão (comprar com
+-- moedas, equipar ou equipada). O ADM já tem todas.
+Telas.ICONE_HABILIDADE = { velocidade = "raio", raiox = "olho", fantasma = "fantasma", pato = "patoIcone" }
+local NOME_PAPEL = { assassino = "Assassino", xerife = "Xerife", heroi = "Herói", inocente = "Inocente" }
+function Telas.quemUsa(quem: { string }): string
+	local nomes = {}
+	for _, papel in quem do
+		-- O herói (quem pega o revólver caído) é um xerife: não precisa aparecer de novo.
+		if not (papel == "heroi" and table.find(quem, "xerife")) then
+			table.insert(nomes, NOME_PAPEL[papel] or papel)
+		end
+	end
+	if #nomes <= 1 then
+		return "Só " .. (nomes[1] or "")
+	end
+	return table.concat(nomes, ", ", 1, #nomes - 1) .. " e " .. nomes[#nomes]
+end
+function Telas.habilidades(UI, gui, Config, dados)
+	dados = dados or {}
+	local H = Config.Habilidades
+	local win = UI.Janela(gui, { Name = "Fenetre", Size = Vector2.new(680, 500), Titulo = "Habilidades", Subtitulo = "Equipe uma e use na partida",
+		Visible = dados.visivel })
+	local saldo = UI.Fita(win.Entete, string.format('<font color="%s">%s</font> moedas', OURO, dados.moedas or "0"), { Name = "Saldo",
+		Position = UDim2.new(0, 22, 0, 34), AnchorPoint = Vector2.new(0, 0.5), Tamanho = 14 })
+	local lista = UI.Lista(win.Corps, { Size = UDim2.fromScale(1, 1), Espaco = 10, RecuoTopo = 6 })
+	local refs = { janela = win, botoes = {}, lista = lista, saldo = saldo:FindFirstChild("Texte") }
+	for indice, id in H.ordem do
+		local h = H.lista[id]
+		local cartao = UI.Caixa(lista, { Name = "Carte_" .. id, Size = UDim2.new(1, -12, 0, 120), LayoutOrder = indice, Transparencia = 0.2 })
+		miniatura(UI, cartao, Telas.ICONE_HABILIDADE[id], { Size = UDim2.fromOffset(96, 96), Position = UDim2.fromOffset(60, 60), ZIndex = 5, Folga = 0.8 })
+		UI.Texto(cartao, h.nome, { Name = "Nom", Fonte = "tituloBold", Tamanho = 21, Size = UDim2.fromOffset(330, 26), Position = UDim2.fromOffset(118, 20),
+			AnchorPoint = Vector2.new(0, 0.5), AlignX = Enum.TextXAlignment.Left, ZIndex = 6 })
+		UI.Texto(cartao, UI.Maiusculas(string.format("%d s  ·  recarga %d s  ·  %s", h.duracao, h.recarga, Telas.quemUsa(h.quem))),
+			{ Name = "Info", Fonte = "forte", Tamanho = 11, Cor = UI.Cor.latao, Size = UDim2.fromOffset(330, 16), Position = UDim2.fromOffset(118, 42),
+				AnchorPoint = Vector2.new(0, 0.5), AlignX = Enum.TextXAlignment.Left, Truncar = true, ZIndex = 6 })
+		UI.Texto(cartao, h.texto, { Name = "Description", Tamanho = 14, Quebra = true, Cor = UI.Cor.texto2, Size = UDim2.fromOffset(340, 58),
+			Position = UDim2.fromOffset(118, 82), AnchorPoint = Vector2.new(0, 0.5), AlignX = Enum.TextXAlignment.Left, ZIndex = 6 })
+		local botao = UI.Botao(cartao, { Name = "Acao", Estilo = "ouro", Size = Vector2.new(146, 44), Position = UDim2.new(1, -84, 0.5, 0),
+			Texto = numero(h.preco), Tamanho = 19, Recuo = 24, ZIndex = 6 })
+		UI.Moeda(botao, { Tamanho = 22, Position = UDim2.new(0, 24, 0.5, 0), ZIndex = 9 })
+		refs.botoes[id] = botao
+	end
+	return refs
+end
+-- estado = { possui = { [id] = true }, equipada = id, adm = bool, moedas = número }.
+function Telas.preencherHabilidades(UI, refs, Config, estado)
+	estado = estado or {}
+	local possui = estado.possui or {}
+	for id, botao in refs.botoes do
+		local h = Config.Habilidades.lista[id]
+		local tem = estado.adm == true or possui[id] == true
+		local moeda = botao:FindFirstChild("Moeda")
+		local texto = botao:FindFirstChild("Texte")
+		if tem then
+			local equipada = estado.equipada == id
+			UI.Recolor(botao, if equipada then "verde" else "escuro")
+			UI.SetButtonText(botao, if equipada then "Equipada" else "Equipar")
+			if moeda then
+				moeda.Visible = false
+			end
+			if texto then
+				texto.Position = UDim2.new(0.5, 0, 0.5, 0)
+			end
+			botao:SetAttribute("Acao", if equipada then nil else "equipar")
+		else
+			UI.Recolor(botao, "ouro")
+			UI.SetButtonText(botao, numero(h.preco))
+			if moeda then
+				moeda.Visible = true
+			end
+			if texto then
+				texto.Position = UDim2.new(0.5, 12, 0.5, 0)
+			end
+			botao:SetAttribute("Acao", "comprar")
+		end
+	end
+	if refs.saldo and estado.moedas then
+		refs.saldo.Text = string.format('<font color="%s">%s</font> moedas', OURO, numero(estado.moedas))
+	end
 end
 
 -- Inventário: abas no alto, grade de cartões com o item em 3D e o que está equipado no rodapé.

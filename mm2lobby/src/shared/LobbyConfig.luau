@@ -47,7 +47,7 @@ local LobbyConfig = {
 
 	-- Partida: tempos, recargas, alcances e prêmios. mapas[slot] é o nome do Model em ServerStorage.Mapas.
 	Partida = {
-		duracao = 600, duracaoTreino = 75, maxMoedas = 40, moedasNoMapa = 22, moedaIntervalo = 1.6,
+		duracao = 360, duracaoTreino = 75, maxMoedas = 40, moedasNoMapa = 22, moedaIntervalo = 1.6,
 		recargaGolpe = 0.9, recargaLancar = 3.5, recargaTiro = 2.6, alcanceGolpe = 5.5, velocidadeFaca = 120, alcanceFaca = 220, alcanceTiro = 320,
 		ajudaMira = 5,
 		premioVitoria = 20, premioXerife = 30,
@@ -72,11 +72,29 @@ local LobbyConfig = {
 	Leaderboards = { "Wins", "Murderer", "Sheriff" },
 
 	-- Sons enviados para a conta do dono pela Open Cloud (tools/subir_assets.py, ids em assets/ids.json):
-	-- tiro = "gunshot" (Dragon Studio, Pixabay), corte = "slashkut" (freesound_community, Pixabay).
-	-- Os outros são da biblioteca licenciada do Roblox (Pro Sound Effects).
+	-- tiro = "gunshot" (Dragon Studio, Pixabay), corte = "slashkut" (freesound_community, Pixabay), pato = o chiado do pato de
+	-- borracha que o dono mandou. Os outros são da biblioteca licenciada do Roblox (Pro Sound Effects).
 	Sons = {
 		tiro = 92489548043250, corte = 94455718694816, lancar = 9126229280, queda = 9113480915, pegar = 9116357621, moeda = 9113849492,
-		bonecoPop = 9117848644, bonecoNeve = 9119311802, bonecoChao = 9119310905,
+		bonecoPop = 9117848644, bonecoNeve = 9119311802, bonecoChao = 9119310905, pato = 117649607669179,
+	},
+
+	-- Habilidades (aba no menu, como as do clássico de mistério): compra com moedas (o ADM tem todas), equipa uma e usa
+	-- na partida pelo botão ao lado do "Lançar" (F no PC). duracao e recarga em segundos; quem = papéis que podem usar
+	-- (no treino, sozinho no servidor, todas valem).
+	Habilidades = {
+		ordem = { "velocidade", "raiox", "fantasma", "pato" },
+		lista = {
+			velocidade = { nome = "Velocidade", texto = "Corre bem mais rápido por uns segundos e deixa um rastro de luz por onde passa.",
+				duracao = 5, recarga = 30, preco = 300, ganho = 11, quem = { "assassino", "xerife", "heroi" } },
+			raiox = { nome = "Raio-X", texto = "Vê todo mundo através das paredes. Só você vê o contorno.", duracao = 8, recarga = 35, preco = 450,
+				quem = { "assassino", "xerife", "heroi" } },
+			fantasma = { nome = "Fantasma", texto = "Fica invisível: some o corpo, a arma e o nome. Na sua tela você se vê meio transparente.",
+				duracao = 6, recarga = 40, preco = 600, quem = { "assassino", "xerife", "heroi" } },
+			pato = { nome = "Pato de Borracha",
+				texto = "Lança um pato que segue quem está mais perto da sua mira e chia a cada pulo. A pessoa fica marcada para você enquanto ele segue.",
+				duracao = 7, recarga = 30, preco = 900, quem = { "assassino" }, alcance = 90, volume = 0.32 },
+		},
 	},
 
 	-- ADM: o dono do jogo (ou cargo 254+ no grupo dono) e os ids abaixo. Só eles abrem o painel de dar itens.
