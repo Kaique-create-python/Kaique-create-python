@@ -3,7 +3,8 @@
 -- ServerStorage.Mapas, os jogadores vão para os pontos de nascimento da vila, moedas aparecem pelo mapa e vão para
 -- o saco de cada um (até 40). Inocentes vencem se o assassino morrer ou o tempo acabar; o assassino vence se não
 -- sobrar ninguém. Se o xerife acertar um inocente, ele também morre e o revólver cai no chão: qualquer inocente
--- pode pegar e virar herói. Com um jogador só, a rodada vira treino (as duas armas, sem alvo, só para testar).
+-- pode pegar e virar herói. Com poucos jogadores, a partida completa com bots (services/Bots): eles entram nos papéis,
+-- morrem e matam pelas mesmas ações daqui. Sem bots e com um jogador só, a rodada vira treino.
 -- Toda decisão é do servidor; o cliente só manda "golpe", "lançar" e "tiro" com a mira.
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
@@ -152,6 +153,10 @@ function Partida.iniciar(ctx)
 			if p then
 				return p
 			end
+			local bot = ctx.Bots and ctx.Bots.dePersonagem and ctx.Bots.dePersonagem(modelo)
+			if bot then
+				return bot :: any
+			end
 			modelo = modelo:FindFirstAncestorOfClass("Model")
 		end
 		return nil
@@ -221,6 +226,9 @@ function Partida.iniciar(ctx)
 			soltarArma(e, onde)
 		end
 		tirarArmas(vitima)
+		if ctx.Bots and ctx.Bots.aoMorrer then
+			ctx.Bots.aoMorrer(vitima, autor, onde)
+		end
 		verificar()
 	end
 
@@ -247,6 +255,21 @@ function Partida.iniciar(ctx)
 			encerrar(e, "inocentes", if e.quemMatouAssassino then "O assassino foi pego." else "O assassino saiu da partida.")
 		elseif outrosVivos == 0 then
 			encerrar(e, "assassino", "Não sobrou ninguém.")
+		else
+			-- Só sobraram bots: quem morreu não fica esperando o fim (a vitória vai para o assassino bot, que estava ganhando).
+			local humanosVivos, temBots = 0, false
+			for ator, vivo in e.vivo do
+				if typeof(ator) == "Instance" then
+					if vivo then
+						humanosVivos += 1
+					end
+				else
+					temBots = true
+				end
+			end
+			if temBots and humanosVivos == 0 then
+				encerrar(e, "assassino", "Só sobraram bots na partida.")
+			end
 		end
 	end
 
@@ -285,7 +308,7 @@ function Partida.iniciar(ctx)
 		return params
 	end
 
-	ctx.registrar("facaGolpe", function(player: Player)
+	local function golpe(player: Player)
 		local e = estado
 		if not e or e.acabou or not e.vivo[player] then
 			return
@@ -314,9 +337,10 @@ function Partida.iniciar(ctx)
 		if melhor then
 			matar(e, melhor, player, "faca")
 		end
-	end)
+	end
+	ctx.registrar("facaGolpe", golpe)
 
-	ctx.registrar("facaLancar", function(player: Player, direcao: any)
+	local function lancarFaca(player: Player, direcao: any)
 		local e = estado
 		if not e or e.acabou or not e.vivo[player] or typeof(direcao) ~= "Vector3" or direcao.Magnitude < 0.5 then
 			return
@@ -400,9 +424,10 @@ function Partida.iniciar(ctx)
 			end
 		end)
 		table.insert(e.conexoes, conexao)
-	end)
+	end
+	ctx.registrar("facaLancar", lancarFaca)
 
-	ctx.registrar("tiro", function(player: Player, alvo: any, alvoId: any)
+	local function atirar(player: Player, alvo: any, alvoId: any)
 		local e = estado
 		if not e or e.acabou or not e.vivo[player] or typeof(alvo) ~= "Vector3" then
 			return
@@ -428,7 +453,7 @@ function Partida.iniciar(ctx)
 		-- Ajuda de mira: o cliente diz em quem mirou. Aqui a pessoa aparece um pouco atrasada (rede), então o tiro
 		-- conta nela se ela está perto da linha do tiro e à vista da cabeça de quem atirou (nada no caminho).
 		if type(alvoId) == "number" then
-			local outro = Players:GetPlayerByUserId(alvoId)
+			local outro: any = if alvoId < 0 then (ctx.Bots and ctx.Bots.porId and ctx.Bots.porId(alvoId)) else Players:GetPlayerByUserId(alvoId)
 			local rOutro = if outro and outro ~= player and e.vivo[outro] then raizDe(outro) else nil
 			if outro and rOutro then
 				local paraEle = rOutro.Position - origem
@@ -463,7 +488,13 @@ function Partida.iniciar(ctx)
 			matar(e, player, nil, "castigo")
 			ctx.toast(player, "Você acertou um inocente.", "erro")
 		end
-	end)
+	end
+	ctx.registrar("tiro", atirar)
+	-- Os bots usam as mesmas ações (mesmas regras e recargas) e olham o estado da partida.
+	Partida.acoes = { golpe = golpe, lancar = lancarFaca, tiro = atirar }
+	function Partida.estadoAtual()
+		return estado
+	end
 
 	-- =================================================================================================
 	-- Rodada
@@ -484,6 +515,9 @@ function Partida.iniciar(ctx)
 		copia.Name = "MapaAtual"
 		copia.Parent = workspace
 		preparado = copia
+		if ctx.Bots and ctx.Bots.preparar then
+			ctx.Bots.preparar(#Players:GetPlayers())
+		end
 		return true
 	end
 
@@ -573,7 +607,12 @@ function Partida.iniciar(ctx)
 		if #roster == 0 then
 			return { vencedor = "ninguem", motivo = "Ninguém entrou." }
 		end
-		local treino = #roster < Config.Rodada.minimoJogadores
+		local humanos = #roster
+		local bots = if ctx.Bots and ctx.Bots.paraPartida then ctx.Bots.paraPartida(humanos) else {}
+		for _, bot in bots do
+			table.insert(roster, bot)
+		end
+		local treino = #bots == 0 and humanos < Config.Rodada.minimoJogadores
 		local e: Estado = {
 			papel = {}, vivo = {}, saco = {}, abates = {}, recarga = {}, treino = treino, fim = os.clock() + (if treino then P.duracaoTreino else P.duracao),
 			acabou = nil, motivo = nil, heroi = nil, assassino = nil, xerife = nil, quemMatouAssassino = nil, mapa = mapa, moedas = {}, spots = {},
@@ -614,7 +653,7 @@ function Partida.iniciar(ctx)
 			end
 			tirarArmas(player)
 			-- Itens especiais (o Bob Místico) ficam guardados durante a partida e voltam no lobby.
-			if ctx.Especiais and ctx.Especiais.guardar then
+			if ctx.Especiais and ctx.Especiais.guardar and typeof(player) == "Instance" then
 				ctx.Especiais.guardar(player)
 			end
 			if treino then
@@ -626,7 +665,10 @@ function Partida.iniciar(ctx)
 				darArma(player, "arma")
 			end
 			ctx.avisar(player, "papel", { papel = e.papel[player], mapa = P.mapas[slot] or P.mapas[1], duracao = e.fim - os.clock(),
-				maxMoedas = P.maxMoedas })
+				maxMoedas = P.maxMoedas, bots = #bots })
+		end
+		if #bots > 0 and ctx.Bots.comecar then
+			ctx.Bots.comecar(e)
 		end
 		if aoMudarFim then
 			aoMudarFim(e.fim)
@@ -752,6 +794,9 @@ function Partida.iniciar(ctx)
 	function Partida.limpar()
 		local e = estado
 		estado = nil
+		if ctx.Bots and ctx.Bots.limpar then
+			ctx.Bots.limpar()
+		end
 		if e then
 			for _, c in e.conexoes do
 				c:Disconnect()

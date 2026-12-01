@@ -222,9 +222,16 @@ function Habilidades.iniciar(ctx)
 			dir = ((alvo :: Vector3) - origem).Unit
 		end
 		-- Quem o pato segue: quem está mais perto da linha da mira (até o alcance); sem ninguém na mira, o mais perto.
-		local escolhido: Player? = nil
+		local escolhido: any = nil
 		local melhor = math.huge
-		for _, outro in Players:GetPlayers() do
+		-- Jogadores e os bots da partida (os bots também podem ser seguidos e marcados).
+		local candidatos: { any } = Players:GetPlayers()
+		if ctx.Bots and ctx.Bots.ativos then
+			for _, bot in ctx.Bots.ativos() do
+				table.insert(candidatos, bot)
+			end
+		end
+		for _, outro in candidatos do
 			local oc = outro.Character
 			local r = oc and oc:FindFirstChild("HumanoidRootPart")
 			local oh = oc and oc:FindFirstChildOfClass("Humanoid")

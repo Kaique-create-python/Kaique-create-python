@@ -75,8 +75,10 @@ function Rodada.iniciar(ctx)
 			end
 		end
 		if fase == "intermissao" then
-			local falta = if jogadores < Config.Rodada.minimoJogadores
-				then string.format("Faltam %d jogador(es) para a partida", Config.Rodada.minimoJogadores - jogadores) else "Vote no próximo mapa"
+			local comBots = Config.Bots and jogadores < Config.Bots.ate
+			local falta = if comBots then "Poucos jogadores: a partida completa com bots"
+				elseif jogadores < Config.Rodada.minimoJogadores then string.format("Faltam %d jogador(es) para a partida", Config.Rodada.minimoJogadores - jogadores)
+				else "Vote no próximo mapa"
 			escrever(quadro, "Intermissão  " .. relogio(resto), falta)
 		elseif fase == "anuncio" then
 			escrever(quadro, "Mapa escolhido", Config.Maps[vencedor] or "")
@@ -160,7 +162,8 @@ function Rodada.iniciar(ctx)
 				continue
 			end
 			vencedor = escolher()
-			local treino = #Players:GetPlayers() < Config.Rodada.minimoJogadores
+			local comBots = Config.Bots ~= nil and #Players:GetPlayers() < Config.Bots.ate
+			local treino = not comBots and #Players:GetPlayers() < Config.Rodada.minimoJogadores
 			fase, fim = "anuncio", os.clock() + Config.Rodada.anuncio
 			ctx.avisarTodos("rodada", { fase = "anuncio", mapa = Config.Maps[vencedor], treino = treino })
 			publicar()

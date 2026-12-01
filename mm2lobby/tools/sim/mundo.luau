@@ -669,7 +669,16 @@ especial("Sound", {
 		rawget(self, INTERNO).props.IsPlaying = true
 	end,
 })
+-- Humanoides andando (MoveTo): o simulador leva o modelo em linha reta, na velocidade do humanoide, a cada quadro.
+local andando = {} -- [Humanoid] = destino
 especial("Humanoid", {
+	MoveTo = function(self, destino)
+		andando[self] = destino
+	end,
+	EquipTool = function(self, tool)
+		tool.Parent = self.Parent
+	end,
+	UnequipTools = function(self) end,
 	ChangeState = function(self, estado)
 		assert(typeof(estado) == "EnumItem", "ChangeState precisa de Enum.HumanoidStateType")
 		rawget(self, INTERNO).estado = estado
@@ -679,6 +688,20 @@ especial("Humanoid", {
 	end,
 	TakeDamage = function(self, n)
 		self.Health = math.max(0, self.Health - n)
+	end,
+})
+-- Caminho de mentira: vai reto do começo ao fim (o simulador não tem malha de navegação).
+especial("PathfindingService", {
+	CreatePath = function()
+		local caminho = { Status = Enum.PathStatus.NoPath, pontos = {} }
+		function caminho.ComputeAsync(c, de, ate)
+			c.pontos = { { Position = de, Action = Enum.PathWaypointAction.Walk }, { Position = ate, Action = Enum.PathWaypointAction.Walk } }
+			c.Status = Enum.PathStatus.Success
+		end
+		function caminho.GetWaypoints(c)
+			return c.pontos
+		end
+		return caminho
 	end,
 })
 especial("RemoteEvent", {
@@ -1145,6 +1168,22 @@ function Mundo.avancar(segundos: number)
 		run.PreSimulation:Fire(dt)
 		atualizarTweens()
 		run.Heartbeat:Fire(dt)
+		for humanoide, destino in andando do
+			local modelo = humanoide.Parent
+			local raiz = modelo and (modelo:FindFirstChild("HumanoidRootPart") or modelo.PrimaryPart)
+			if not raiz or humanoide.Health <= 0 then
+				andando[humanoide] = nil
+			else
+				local plano = roblox.Vector3.new(destino.X - raiz.Position.X, 0, destino.Z - raiz.Position.Z)
+				local passo = math.min(plano.Magnitude, (humanoide.WalkSpeed or 16) * dt)
+				if plano.Magnitude < 0.3 then
+					andando[humanoide] = nil
+				else
+					local novo = raiz.Position + plano.Unit * passo
+					modelo:PivotTo(roblox.CFrame.lookAt(novo, novo + plano.Unit))
+				end
+			end
+		end
 		rodarAgenda()
 	end
 end

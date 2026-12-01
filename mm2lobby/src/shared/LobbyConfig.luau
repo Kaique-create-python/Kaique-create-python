@@ -45,6 +45,15 @@ local LobbyConfig = {
 	-- Ciclo do lobby: intermissão com votação, anúncio (o mapa é copiado), partida e resultado.
 	Rodada = { intermissao = 80, anuncio = 6, resultados = 8, minimoJogadores = 2 },
 
+	-- Bots: com menos de "ate" jogadores de verdade, a partida completa com bots até "total" participantes (sozinho:
+	-- você contra 5 bots). Mesmas regras dos jogadores; não ganham moedas nem entram no placar. reacao = segundos que
+	-- o xerife bot demora para atirar depois de ver a faca; erroMira = studs de erro do tiro dele; calma = segundos do
+	-- começo em que o assassino bot só passeia (dá tempo de todo mundo se espalhar).
+	Bots = {
+		ate = 4, total = 6, alcanceVisao = 70, reacao = { 0.7, 1.4 }, erroMira = 2.2, velocidadeAssassino = 15, calma = 6,
+		nomes = { "Lia", "Téo", "Nina", "Davi", "Bia", "Rui", "Malu", "Caio", "Iara", "Noé", "Zeca", "Lara" },
+	},
+
 	-- Partida: tempos, recargas, alcances e prêmios. mapas[slot] é o nome do Model em ServerStorage.Mapas.
 	Partida = {
 		duracao = 360, duracaoTreino = 75, maxMoedas = 40, moedasNoMapa = 22, moedaIntervalo = 1.6,

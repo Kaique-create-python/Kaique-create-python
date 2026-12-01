@@ -47,6 +47,13 @@ function Dados.iniciar(ctx)
 	Dados.ctx = ctx
 	local Itens = ctx.Itens
 
+	-- ADM tem todas as facas e revólveres liberados (sem estar no perfil: não dá para trocar o que não é dele de fato).
+	local function ehAdm(player: Player): boolean
+		local Especiais = ctx.Especiais
+		return Especiais ~= nil and Especiais.ehAdm ~= nil and Especiais.ehAdm(player) == true
+	end
+	Dados.ehAdm = ehAdm
+
 	-- O que o cliente precisa para desenhar a interface (nunca é o cliente que manda valores para salvar).
 	function Dados.enviar(player: Player)
 		local data = Dados.de(player)
@@ -54,8 +61,17 @@ function Dados.iniciar(ctx)
 			return
 		end
 		player:SetAttribute("LobbyMoedas", data.moedas)
+		local inventario = data.inventario
+		if ehAdm(player) then
+			inventario = table.clone(data.inventario)
+			for id, item in Itens.POR_ID do
+				if not item.padrao and (inventario[id] or 0) < 1 then
+					inventario[id] = 1
+				end
+			end
+		end
 		ctx.avisar(player, "estado", {
-			moedas = data.moedas, inventario = data.inventario, equipado = data.equipado, segredos = data.segredos,
+			moedas = data.moedas, inventario = inventario, equipado = data.equipado, segredos = data.segredos,
 			obby = data.obby, diaria = data.diaria, stats = data.stats,
 		})
 	end
@@ -132,7 +148,7 @@ function Dados.iniciar(ctx)
 		if not data or not item then
 			return
 		end
-		if not item.padrao and (data.inventario[id] or 0) < 1 then
+		if not item.padrao and (data.inventario[id] or 0) < 1 and not ehAdm(player) then
 			return
 		end
 		data.equipado[item.tipo] = id

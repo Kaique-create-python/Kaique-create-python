@@ -278,6 +278,9 @@ local function quadroPersonagem(personagem: Model, agora: number)
 			return
 		end
 		local base = baseDe(j)
+		if not base then
+			return
+		end
 		local final = base
 		if alvoCarregar then
 			final = emJunta(j, alvoCarregar)
@@ -298,7 +301,7 @@ local function quadroPersonagem(personagem: Model, agora: number)
 	local mira = if q and q.apontar and acao and acao.alvo and ombroD and paiOmbro
 		then Poses.apontar(paiOmbro.CFrame, c0De(ombroD), acao.alvo)
 		else nil
-	if mira and ombroD and q then
+	if mira and ombroD and q and baseDe(ombroD) then
 		local base = baseDe(ombroD)
 		local final = if carregando then emJunta(ombroD, Poses.ombro(C.D, 1)) else base
 		final = emJunta(ombroD, Poses.ombro(q.D, 1)) * final:Lerp(emJunta(ombroD, mira), q.peso)
@@ -321,19 +324,29 @@ local function ligar()
 	end
 	ligado = true
 	local Players = game:GetService("Players")
+	local CollectionService = game:GetService("CollectionService")
 	game:GetService("RunService").PreSimulation:Connect(function()
 		local agora = os.clock()
 		local vistos = {}
+		local function cuidar(c: Model)
+			vistos[c] = true
+			if quadroPersonagem(c, agora) then
+				mexidos[c] = true
+			elseif mexidos[c] then
+				mexidos[c] = nil
+				soltar(c)
+			end
+		end
 		for _, outro in Players:GetPlayers() do
 			local c = outro.Character
 			if c then
-				vistos[c] = true
-				if quadroPersonagem(c, agora) then
-					mexidos[c] = true
-				elseif mexidos[c] then
-					mexidos[c] = nil
-					soltar(c)
-				end
+				cuidar(c)
+			end
+		end
+		-- Bots da partida (modelos com a etiqueta "LobbyBot"): golpe, lançar e tiro deles também aparecem.
+		for _, c in CollectionService:GetTagged("LobbyBot") do
+			if c.Parent and c:IsA("Model") and not vistos[c] then
+				cuidar(c)
 			end
 		end
 		for c in mexidos do

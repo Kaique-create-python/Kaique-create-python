@@ -631,6 +631,59 @@ Mundo.avancar(0.1)
 confere(juliaP:FindFirstChild("RaioX") ~= nil, "o raio-x mostra os outros através das paredes")
 Mundo.avancar(1.2)
 confere(juliaP:FindFirstChild("RaioX") == nil, "o raio-x acaba")
+-- Bots da partida (modelo com a etiqueta LobbyBot e BotId negativo): golpe, ajuda de mira, pato e raio-x.
+local botC = novo("Model", Mundo.workspace)
+botC.Name = "Bot Teo"
+botC:SetAttribute("BotId", -7)
+botC:AddTag("LobbyBot")
+novo("Humanoid", botC)
+local raizBot = novo("Part", botC)
+raizBot.Name = "HumanoidRootPart"
+raizBot.Size = Vector3.new(2, 2, 1)
+raizBot.CFrame = CFrame.new(-8, 3, -24)
+local troncoBot = novo("Part", botC)
+troncoBot.Name = "UpperTorso"
+troncoBot.Size = Vector3.new(2, 2, 1)
+troncoBot.CFrame = CFrame.new(-8, 4, -24)
+local bracoBot = novo("Part", botC)
+bracoBot.Name = "RightUpperArm"
+local ombroBot = novo("Motor6D", bracoBot)
+ombroBot.Name = "RightShoulder"
+ombroBot.Part0, ombroBot.Part1 = troncoBot, bracoBot
+ombroBot.C0 = CFrame.new(1, 0.5, 0)
+avisar("golpe", { quem = -7 })
+Mundo.avancar(0.1)
+confere(ombroBot.Transform ~= CFrame.identity, "o golpe de faca de um bot aparece nele")
+avisar("raiox", { duracao = 1 })
+Mundo.avancar(0.1)
+confere(botC:FindFirstChild("RaioX") ~= nil, "o raio-x mostra os bots também")
+Mundo.avancar(1.2)
+avisar("pato", { quem = eu.UserId, alvo = -7, de = Vector3.new(0, 3, 0), destino = Vector3.new(0, 0, -10), ate = Mundo.EPOCA + Mundo.tempo() + 2 })
+Mundo.avancar(1.4)
+local patoBot = Mundo.workspace:FindFirstChild("PatoDeBorracha")
+local pertoBot = patoBot and patoBot.PrimaryPart and (Vector3.new(patoBot.PrimaryPart.Position.X, 0, patoBot.PrimaryPart.Position.Z)
+	- Vector3.new(-8, 0, -24)).Magnitude or 99
+confere(pertoBot < 6 and botC:FindFirstChild("Marcado") ~= nil, string.format("o pato segue e marca um bot (%.1f studs)", pertoBot))
+Mundo.avancar(1)
+-- Ajuda de mira gruda no bot e manda o id dele.
+eu:SetAttribute("Papel", "xerife")
+eu:SetAttribute("Habilidade", nil)
+for _, t in personagem:GetChildren() do
+	if t:IsA("Tool") then
+		t.Parent = mochila
+	end
+end
+revolver.Parent = personagem
+revolver.Equipped:Fire()
+Mundo.avancar(3)
+table.clear(Mundo.pedidos)
+local telaBot = Mundo.camera:WorldToViewportPoint(troncoBot.Position)
+tocar(Vector2.new(telaBot.X + 10, telaBot.Y + 8))
+Mundo.avancar(0.1)
+local tiroBot = ultimo("tiro")
+confere(tiroBot and tiroBot[3] == -7, "a ajuda de mira gruda num bot")
+revolver.Parent = mochila
+botC:Destroy()
 Players:GetPlayerByUserId(222).Character = nil
 juliaP:Destroy()
 chaoPato:Destroy()

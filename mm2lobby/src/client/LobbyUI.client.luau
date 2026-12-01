@@ -992,6 +992,8 @@ local function atualizarStatus()
 		local jogadores = remotos:GetAttribute("Jogadores") or 1
 		if meuVoto then
 			linha = string.format('Seu voto: <font color="#F2D58F">%s</font>', Config.Maps[meuVoto] or "")
+		elseif Config.Bots and jogadores < Config.Bots.ate then
+			linha = string.format('Poucos jogadores: a partida terá <font color="#F2D58F">%d bots</font>', Config.Bots.total - jogadores)
 		elseif jogadores < Config.Rodada.minimoJogadores then
 			linha = string.format('Esperando jogadores <font color="#F2D58F">%d/%d</font>', jogadores, Config.Rodada.minimoJogadores)
 		else

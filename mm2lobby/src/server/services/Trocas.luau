@@ -119,6 +119,9 @@ function Trocas.iniciar(ctx)
 			total += n
 		end
 		if delta == 1 and (atual + 1 > (data.inventario[itemId] or 0) or total >= MAX_ITENS) then
+			if atual + 1 > (data.inventario[itemId] or 0) and Dados.ehAdm and Dados.ehAdm(player) then
+				ctx.toast(player, "Arma liberada de ADM não entra em troca (só as que você ganhou ou comprou).", "erro")
+			end
 			return
 		end
 		lista[itemId] = if atual + delta > 0 then atual + delta else nil

@@ -155,8 +155,44 @@ end
 
 -- Golpe, faca lançada, mira e tranco do tiro e o Bob: poses em Shared/Modules/Poses (todo cliente desenha para todos).
 local function personagemDe(userId: any): Model?
+	if type(userId) == "number" and userId < 0 then
+		-- Bot da partida (id negativo, no atributo BotId do modelo).
+		for _, c in CollectionService:GetTagged("LobbyBot") do
+			if c:IsA("Model") and c:GetAttribute("BotId") == userId then
+				return c
+			end
+		end
+		return nil
+	end
 	local outro = if type(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
 	return outro and outro.Character or nil
+end
+-- Corpos que dá para mirar ou ver no raio-x: os outros jogadores e os bots (id = UserId ou BotId).
+local function outrosCorpos(): { { c: Model, id: number } }
+	local lista = {}
+	for _, outro in Players:GetPlayers() do
+		if outro ~= player and outro.Character then
+			table.insert(lista, { c = outro.Character, id = outro.UserId })
+		end
+	end
+	for _, c in CollectionService:GetTagged("LobbyBot") do
+		local id = c:GetAttribute("BotId")
+		if c:IsA("Model") and type(id) == "number" then
+			table.insert(lista, { c = c, id = id })
+		end
+	end
+	return lista
+end
+local function idDoCorpo(modelo: Instance?): number?
+	if not modelo then
+		return nil
+	end
+	local dono = Players:GetPlayerFromCharacter(modelo)
+	if dono then
+		return dono.UserId
+	end
+	local id = modelo:GetAttribute("BotId")
+	return if type(id) == "number" then id else nil
 end
 RunService.RenderStepped:Connect(function(dt)
 	-- Moedas da partida girando.
@@ -209,23 +245,23 @@ local function semMim(): RaycastParams
 	params.FilterDescendantsInstances = { player.Character }
 	return params
 end
--- Ponto do mundo sob um ponto da tela e, se houver, o jogador mirado.
-local function mirarEm(tela: Vector2): (Vector3, Player?)
+-- Ponto do mundo sob um ponto da tela e, se houver, o id de quem foi mirado (jogador ou bot).
+local function mirarEm(tela: Vector2): (Vector3, number?)
 	local raio = camera:ViewportPointToRay(tela.X, tela.Y)
 	local params = semMim()
 	-- Ajuda: o peito mais perto do dedo (dentro do raio) e à vista da câmera vira o alvo.
 	local melhor, melhorDist, melhorPonto = nil, camera.ViewportSize.Y * AJUDA, nil
-	for _, outro in Players:GetPlayers() do
-		local oc = outro.Character
-		local h = oc and oc:FindFirstChildOfClass("Humanoid")
-		local peito = oc and (oc:FindFirstChild("UpperTorso") or oc:FindFirstChild("Torso") or oc:FindFirstChild("HumanoidRootPart"))
-		if outro ~= player and oc and h and h.Health > 0 and peito and peito:IsA("BasePart") then
+	for _, corpo in outrosCorpos() do
+		local oc = corpo.c
+		local h = oc:FindFirstChildOfClass("Humanoid")
+		local peito = oc:FindFirstChild("UpperTorso") or oc:FindFirstChild("Torso") or oc:FindFirstChild("HumanoidRootPart")
+		if h and h.Health > 0 and peito and peito:IsA("BasePart") then
 			local p, naTela = camera:WorldToViewportPoint(peito.Position)
 			local dist = (Vector2.new(p.X, p.Y) - tela).Magnitude
 			if naTela and p.Z > 0 and dist < melhorDist then
 				local visto = workspace:Raycast(raio.Origin, peito.Position - raio.Origin, params)
 				if visto and visto.Instance:IsDescendantOf(oc) then
-					melhor, melhorDist, melhorPonto = outro, dist, peito.Position
+					melhor, melhorDist, melhorPonto = corpo.id, dist, peito.Position
 				end
 			end
 		end
@@ -242,8 +278,7 @@ local function mirarEm(tela: Vector2): (Vector3, Player?)
 			break
 		end
 		if r.Instance.Transparency < 0.95 then
-			local modelo = r.Instance:FindFirstAncestorOfClass("Model")
-			return r.Position, if modelo then Players:GetPlayerFromCharacter(modelo) else nil
+			return r.Position, idDoCorpo(r.Instance:FindFirstAncestorOfClass("Model"))
 		end
 		table.insert(ignorar, r.Instance)
 		params.FilterDescendantsInstances = ignorar
@@ -365,7 +400,7 @@ local function disparar(tela: Vector2?, qual: Tool?)
 				desenharRastro(if cano and cano:IsA("BasePart") then cano.Position else cabeca.Position, ate)
 			end
 		end
-		acao:FireServer("tiro", ponto, if alvo then alvo.UserId else nil)
+		acao:FireServer("tiro", ponto, alvo)
 	end
 end
 
@@ -589,7 +624,8 @@ function tratar.papel(d)
 		cartao("AGORA VOCÊ É O", info.nome, info.cor, info.texto, 2.6, false)
 	else
 		local artigo = if d.papel == "inocente" or d.papel == "treino" then "VOCÊ É" else "VOCÊ É O"
-		cartao(UI.Maiusculas(tostring(d.mapa)) .. "  ·  " .. artigo, info.nome, info.cor, info.texto, 4, true)
+		local bots = if type(d.bots) == "number" and d.bots > 0 then "  ·  COM BOTS" else ""
+		cartao(UI.Maiusculas(tostring(d.mapa)) .. bots .. "  ·  " .. artigo, info.nome, info.cor, info.texto, 4, true)
 	end
 end
 function tratar.moedaPartida(d)
@@ -813,9 +849,9 @@ local raioxAte = 0
 local contornos = {}
 RunService.Heartbeat:Connect(function()
 	if os.clock() < raioxAte then
-		for _, outro in Players:GetPlayers() do
-			local c = outro.Character
-			if outro ~= player and c and not contornos[c] then
+		for _, corpo in outrosCorpos() do
+			local c = corpo.c
+			if not contornos[c] then
 				local contorno = Instance.new("Highlight")
 				contorno.Name = "RaioX"
 				contorno.FillColor = RGB(110, 200, 255)
@@ -867,24 +903,25 @@ function tratar.pato(d)
 	chiado.Name = "Chiado"
 	chiado.SoundId = "rbxassetid://" .. Config.Sons.pato
 	chiado.Volume = HAB.lista.pato.volume
+	-- Ouvido de longe: o pato costuma estar longe de quem lançou (antes ficava quase mudo a 30 studs).
 	chiado.RollOffMode = Enum.RollOffMode.InverseTapered
-	chiado.RollOffMinDistance = 6
-	chiado.RollOffMaxDistance = 80
+	chiado.RollOffMinDistance = 18
+	chiado.RollOffMaxDistance = 150
 	chiado.Parent = modelo.PrimaryPart
 	modelo.Parent = workspace
-	local alvo = if type(d.alvo) == "number" then Players:GetPlayerByUserId(d.alvo) else nil
+	local alvoChar = if type(d.alvo) == "number" then personagemDe(d.alvo) else nil
 	local destino: Vector3 = if typeof(d.destino) == "Vector3" then d.destino else d.de
 	local ate = tonumber(d.ate) or (workspace:GetServerTimeNow() + HAB.lista.pato.duracao)
 	local marca: Highlight? = nil
-	if d.quem == player.UserId and alvo and alvo.Character then
+	if d.quem == player.UserId and alvoChar then
 		marca = Instance.new("Highlight")
 		marca.Name = "Marcado"
 		marca.FillColor = RGB(255, 70, 70)
 		marca.FillTransparency = 0.55
 		marca.OutlineColor = RGB(255, 200, 120)
 		marca.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-		marca.Adornee = alvo.Character
-		marca.Parent = alvo.Character
+		marca.Adornee = alvoChar
+		marca.Parent = alvoChar
 	end
 	local ignorar: { Instance } = { modelo }
 	for _, p in Players:GetPlayers() do
@@ -913,8 +950,7 @@ function tratar.pato(d)
 			return
 		end
 		local meta = destino
-		local oc = alvo and alvo.Character
-		local raizAlvo = oc and oc:FindFirstChild("HumanoidRootPart")
+		local raizAlvo = alvoChar and alvoChar.Parent and alvoChar:FindFirstChild("HumanoidRootPart")
 		if raizAlvo and raizAlvo:IsA("BasePart") then
 			meta = raizAlvo.Position - raizAlvo.CFrame.LookVector * 2.6 + raizAlvo.CFrame.RightVector * 1.2
 		else

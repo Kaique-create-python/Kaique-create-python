@@ -234,6 +234,27 @@ table.clear(avisos)
 acao("habilidadeUsar", ana, Vector3.new(0, 3, 40))
 pato = aviso(nil, "pato")
 confere(pato and pato.alvo == beto.UserId, "sem ninguém na mira, segue quem está mais perto")
+-- Bots também podem ser seguidos e marcados.
+local cBot = novo("Model", Mundo.workspace)
+cBot.Name = "Bot Teste"
+peca(cBot, "HumanoidRootPart", Vector3.new(2, 2, 1), CFrame.new(0, 3, -15))
+novo("Humanoid", cBot)
+local botFalso = { UserId = -5, DisplayName = "Bot Teste", Character = cBot, atributos = { NaPartida = true } }
+function botFalso:GetAttribute(k)
+	return self.atributos[k]
+end
+function botFalso:SetAttribute(k, v)
+	self.atributos[k] = v
+end
+ctx.Bots = { ativos = function()
+	return { botFalso }
+end }
+Mundo.avancar(H.pato.recarga)
+table.clear(avisos)
+acao("habilidadeUsar", ana, Vector3.new(0, 3, -15))
+pato = aviso(nil, "pato")
+confere(pato and pato.alvo == -5 and botFalso.atributos.MarcadoPor == ana.UserId, "o pato segue e marca um bot")
+ctx.Bots = nil
 -- Papel errado: o Beto (xerife) com o pato não consegue.
 dados[beto].habilidades.pato = true
 acao("habilidadeEquipar", beto, "pato")
