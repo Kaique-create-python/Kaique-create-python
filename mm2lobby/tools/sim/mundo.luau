@@ -1126,7 +1126,7 @@ function Mundo.tempo(): number
 	return relogio
 end
 
--- Avança o relógio em quadros de 1/30 s: RenderStepped, Stepped, tweens, Heartbeat e a agenda.
+-- Avança o relógio em quadros de 1/30 s: RenderStepped, Stepped, PreSimulation, tweens, Heartbeat e a agenda.
 function Mundo.avancar(segundos: number)
 	local fim = relogio + segundos
 	local run = servico("RunService")
@@ -1135,6 +1135,7 @@ function Mundo.avancar(segundos: number)
 		relogio += dt
 		run.RenderStepped:Fire(dt)
 		run.Stepped:Fire(relogio, dt)
+		run.PreSimulation:Fire(dt)
 		atualizarTweens()
 		run.Heartbeat:Fire(dt)
 		rodarAgenda()

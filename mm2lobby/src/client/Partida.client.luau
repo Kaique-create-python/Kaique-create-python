@@ -251,6 +251,44 @@ local function virarPara(ponto: Vector3)
 	end
 end
 
+-- Lançar a faca escolhendo onde (como no jogo de mistério clássico): no celular o botão "Lançar" arma a mira e o
+-- próximo toque no mundo lança para lá; no PC lança direto para o mouse (E, Q ou o botão).
+local mirandoLancar = false
+local prazoMira = 0
+local avisoMira = UI.Fita(gui, "Toque onde quer lançar a faca", { Name = "MiraLancar", Altura = 40, Largura = 330, Tamanho = 18,
+	Position = UDim2.new(0.5, 0, 0, 132), Fonte = "forte" })
+avisoMira.Visible = false
+local function marcarMira(ligada: boolean)
+	mirandoLancar = ligada
+	prazoMira = os.clock() + 6
+	avisoMira.Visible = ligada
+	local texto = lancar:FindFirstChild("Texte")
+	if texto and texto:IsA("TextLabel") then
+		texto.Text = if ligada then "Toque!" else "Lançar"
+	end
+end
+-- Lança a faca no ponto da tela (com a mesma ajuda de mira do revólver).
+local function executarLancamento(tela: Vector2)
+	local c = player.Character
+	local cabeca = c and c:FindFirstChild("Head")
+	if not c or not cabeca or not cabeca:IsA("BasePart") then
+		return
+	end
+	local ponto = mirarEm(tela)
+	local direcao = ponto - cabeca.Position
+	if direcao.Magnitude <= 0.1 then
+		return
+	end
+	virarPara(ponto)
+	Poses.tocar(c, "lancar")
+	acao:FireServer("facaLancar", direcao.Unit)
+	-- Recarga no botão: escurece e volta.
+	UI.SetDisabled(lancar, true)
+	task.delay(P.recargaLancar, function()
+		UI.SetDisabled(lancar, false)
+	end)
+end
+
 -- Usa a arma na mão: faca golpeia, revólver atira no ponto da tela, Bob cospe o nariz no ponto da tela.
 local function disparar(tela: Vector2?, qual: Tool?)
 	local c = player.Character
@@ -267,6 +305,14 @@ local function disparar(tela: Vector2?, qual: Tool?)
 	end
 	ultimoDisparo = os.clock()
 	local mira = tela or telaDaMira()
+	-- Mira de lançamento armada: este toque lança a faca para cá (em vez de golpear).
+	if mirandoLancar and tipo == "faca" then
+		marcarMira(false)
+		if tela and pronto("lancar", P.recargaLancar) then
+			executarLancamento(tela)
+		end
+		return
+	end
 	if especial == "boneco" then
 		if player:GetAttribute("NaPartida") or not pronto("boneco", E.recargaBoneco) then
 			return
@@ -349,33 +395,35 @@ end
 
 local function lancarFaca()
 	if not armaNaMao("faca") then
+		marcarMira(false)
 		Motion.Play(sons, "Refus")
+		return
+	end
+	if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then
+		-- Celular: o botão arma (ou desarma) a mira; quem lança é o próximo toque no mundo.
+		if mirandoLancar then
+			marcarMira(false)
+			return
+		end
+		if os.clock() < (recargas.lancar or 0) then
+			Motion.Float(lancar, "Recarregando…", C.pergaminho)
+			return
+		end
+		marcarMira(true)
 		return
 	end
 	if not pronto("lancar", P.recargaLancar) then
 		Motion.Float(lancar, "Recarregando…", C.pergaminho)
 		return
 	end
-	local c = player.Character
-	local cabeca = c and c:FindFirstChild("Head")
-	if not cabeca or not cabeca:IsA("BasePart") then
-		return
-	end
-	-- Celular (botão): para onde a câmera olha; PC: para o mouse. Com a mesma ajuda de mira do revólver.
-	local tela = if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then centroDaTela() else telaDaMira()
-	local ponto = mirarEm(tela)
-	local direcao = ponto - cabeca.Position
-	if direcao.Magnitude > 0.1 then
-		virarPara(ponto)
-		Poses.tocar(c, "lancar")
-		acao:FireServer("facaLancar", direcao.Unit)
-		-- Recarga no botão: escurece e volta.
-		UI.SetDisabled(lancar, true)
-		task.delay(P.recargaLancar, function()
-			UI.SetDisabled(lancar, false)
-		end)
-	end
+	executarLancamento(telaDaMira())
 end
+-- A mira desarma sozinha depois de um tempo ou se a faca sair da mão.
+RunService.Heartbeat:Connect(function()
+	if mirandoLancar and (os.clock() > prazoMira or not armaNaMao("faca")) then
+		marcarMira(false)
+	end
+end)
 Motion.BindButton(lancar, 1.02, sons, lancarFaca)
 UserInputService.InputBegan:Connect(function(entrada, ocupado)
 	if not ocupado and (entrada.KeyCode == Enum.KeyCode.E or entrada.KeyCode == Enum.KeyCode.Q) then

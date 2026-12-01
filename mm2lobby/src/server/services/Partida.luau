@@ -109,8 +109,9 @@ function Partida.iniciar(ctx)
 		end
 		modelo.Name = "Visual"
 		modelo.Parent = tool
-		-- Pegada: +Z do cabo aponta para a frente do braço (revólver reto, faca um pouco para cima).
-		local a = if tipo == "faca" then math.rad(20) else 0
+		-- Pegada: o revólver segue o braço (cano para a frente com o braço esticado); a faca fica de lâmina para cima com
+		-- o braço esticado para a frente, como no jogo de mistério clássico (90°: a lâmina vai para o -Z da mão).
+		local a = if tipo == "faca" then math.rad(90) else 0
 		local c, s = math.cos(a), math.sin(a)
 		tool.Grip = CFrame.new(0, 0, 0, -1, 0, 0, 0, c, s, 0, s, -c)
 		return tool

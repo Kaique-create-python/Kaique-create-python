@@ -513,7 +513,31 @@ table.clear(Mundo.pedidos)
 Mundo.clicar(botaoLancar)
 Mundo.avancar(0.1)
 local lancado = ultimo("facaLancar")
-confere(lancado and typeof(lancado[2]) == "Vector3", "o botão lança a faca na direção da mira")
+confere(lancado and typeof(lancado[2]) == "Vector3", "no PC o botão lança a faca na direção do mouse")
+-- Celular: o botão arma a mira e o próximo toque no mundo lança para lá (dá para escolher onde, como no clássico).
+Mundo.avancar(3.8)
+Mundo.entrada(Enum.UserInputType.Touch, nil)
+table.clear(Mundo.pedidos)
+Mundo.clicar(botaoLancar)
+Mundo.avancar(0.1)
+local avisoMira = achar(hudPartida, "MiraLancar")
+confere(ultimo("facaLancar") == nil and avisoMira and avisoMira.Visible, "no celular o botão pede para tocar onde lançar (não lança na hora)")
+Mundo.clicar(botaoLancar)
+Mundo.avancar(0.1)
+confere(not avisoMira.Visible, "tocar no botão de novo cancela a mira")
+Mundo.clicar(botaoLancar)
+Mundo.avancar(0.1)
+local alvoLanc = Vector2.new(centroTela.X - 200, centroTela.Y + 20)
+tocar(alvoLanc)
+Mundo.avancar(0.1)
+local lancMobile = ultimo("facaLancar")
+local raioL = Mundo.camera:ViewportPointToRay(alvoLanc.X, alvoLanc.Y)
+local pontoL = raioL.Origin + raioL.Direction * ((-59.5 - raioL.Origin.Z) / raioL.Direction.Z)
+local dirL = (pontoL - cabeca.Position).Unit
+confere(lancMobile and typeof(lancMobile[2]) == "Vector3" and lancMobile[2]:Dot(dirL) > 0.999, "o toque escolhe para onde a faca vai")
+confere(ultimo("facaGolpe") == nil and not avisoMira.Visible, "o toque de mirar não golpeia e a mira desarma")
+Mundo.entrada(Enum.UserInputType.MouseButton1, centroTela)
+Mundo.avancar(0.3)
 faca.Activated:Fire()
 Mundo.avancar(0.1)
 confere(ultimo("facaGolpe") ~= nil, "tocar com a faca golpeia")
@@ -616,6 +640,53 @@ avisar("bonecoTiro", { quem = 222, de = Vector3.new(10, 4, -10), vel = Vector3.n
 Mundo.avancar(0.05)
 confere(Mundo.workspace:FindFirstChild("CenouraVoando") ~= nil, "vê a cenoura dos outros voando")
 Mundo.avancar(3.5)
+-- R15 de hoje: as juntas são AnimationConstraint (sem Motor6D). As poses têm que mexer nelas também.
+local r15 = novo("Model", Mundo.workspace)
+r15.Name = "JuliaR15"
+novo("Humanoid", r15)
+local function parteR15(nome, cf)
+	local parte = novo("Part", r15)
+	parte.Name = nome
+	parte.Size = Vector3.new(1, 1.2, 1)
+	parte.CFrame = cf
+	return parte
+end
+local troncoR15 = parteR15("UpperTorso", CFrame.new(30, 4, 30))
+local juntasR15 = {}
+local function juntaR15(nome, pai, filho, c0, c1)
+	local a0 = novo("Attachment", pai)
+	a0.Name = nome .. "RigAttachment"
+	a0.CFrame = c0
+	local a1 = novo("Attachment", filho)
+	a1.Name = nome .. "RigAttachment"
+	a1.CFrame = c1
+	local j = novo("AnimationConstraint", filho)
+	j.Name = nome
+	j.Attachment0, j.Attachment1 = a0, a1
+	juntasR15[nome] = j
+end
+for _, lado in { "Right", "Left" } do
+	local x = if lado == "Right" then 1 else -1
+	local cima = parteR15(lado .. "UpperArm", troncoR15.CFrame * CFrame.new(x * 1.5, 0, 0))
+	local baixo = parteR15(lado .. "LowerArm", cima.CFrame * CFrame.new(0, -1, 0))
+	juntaR15(lado .. "Shoulder", troncoR15, cima, CFrame.new(x, 0.5, 0), CFrame.new(-x * 0.5, 0.4, 0))
+	juntaR15(lado .. "Elbow", cima, baixo, CFrame.new(0, -0.3, 0), CFrame.new(0, 0.3, 0))
+end
+Players:GetPlayerByUserId(222).Character = r15
+r15:SetAttribute("Boneco", true)
+Mundo.avancar(0.1)
+confere(juntasR15.RightShoulder.Transform ~= CFrame.identity and juntasR15.LeftShoulder.Transform ~= CFrame.identity
+	and juntasR15.RightElbow.Transform ~= CFrame.identity, "R15 com AnimationConstraint: os braços seguram o Bob")
+r15:SetAttribute("Boneco", nil)
+Mundo.avancar(0.1)
+confere(juntasR15.RightShoulder.Transform == CFrame.identity, "guardar o Bob solta os braços do R15")
+avisar("golpe", { quem = 222 })
+Mundo.avancar(0.1)
+confere(juntasR15.RightShoulder.Transform ~= CFrame.identity, "o golpe de faca dos outros aparece no R15")
+Mundo.avancar(0.6)
+confere(juntasR15.RightShoulder.Transform == CFrame.identity, "depois do golpe o braço volta")
+Players:GetPlayerByUserId(222).Character = nil
+r15:Destroy()
 avisar("neve", { onde = Vector3.new(4, 3, -30), normal = Vector3.new(0, 0, 1) })
 Mundo.avancar(0.05)
 confere(Mundo.workspace:FindFirstChild("Neve") ~= nil, "a neve espirra no acerto")

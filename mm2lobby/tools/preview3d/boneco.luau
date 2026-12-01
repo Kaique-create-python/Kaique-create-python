@@ -79,7 +79,7 @@ local function personagem(lista, raiz, pose, naMao)
 			local m = Modelos.criar(naMao)
 			local pegada = m:FindFirstChild("Cabo")
 			local centro = pegada.CFrame.Position
-			local a = if naMao.tipo == "faca" then math.rad(20) else 0 -- igual à Partida: faca um pouco para cima, revólver reto
+			local a = if naMao.tipo == "faca" then math.rad(90) else 0 -- igual à Partida: faca de lâmina para cima, revólver reto
 			local c, s = math.cos(a), math.sin(a)
 			local grip = CFrame.new(0, 0, 0, -1, 0, 0, 0, c, s, 0, s, -c)
 			local maoGrip = mao * CFrame.new(0, -0.15, 0) * CFrame.Angles(math.rad(-90), 0, 0)
@@ -119,6 +119,10 @@ for _, t in { 0.09, 0.18 } do
 		personagem(lista, raiz, Poses.quadro("golpe", t), faca)
 	end)
 end
+-- Segurando a faca parado: a animação de ferramenta do Roblox estica o braço direito para a frente (~90°).
+vista("faca_segurando", Vector3.new(-6.5, 2.2, -6.5), Vector3.new(0, 1.1, -0.8), function(lista)
+	personagem(lista, raiz, { D = { frente = 90, lado = 0, giro = 0, cotovelo = 0 }, cintura = 0 }, faca)
+end)
 vista("lancar_16", Vector3.new(-7, 2.4, -4.5), Vector3.new(0, 1.2, 0), function(lista)
 	personagem(lista, raiz, Poses.quadro("lancar", 0.16), faca)
 end)

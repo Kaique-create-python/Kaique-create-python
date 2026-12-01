@@ -2,8 +2,10 @@
 -- Poses feitas à mão por cima das animações do Roblox (no cliente): golpe de faca, faca lançada, mira e tranco do
 -- revólver, o aperto no boneco de neve e o jeito de carregar o boneco (os dois braços em volta dele, como no desenho).
 -- Motor6D.Transform não replica, então cada cliente desenha para todos os personagens e todo mundo vê igual.
--- O Animator reescreve Transform a cada quadro antes do RunService.Stepped; por isso as poses são escritas no Stepped
--- (escritas no RenderStepped, a animação apagava tudo e nada aparecia). Funciona em R15 (ombro, cotovelo e cintura) e R6.
+-- O Animator reescreve Transform a cada quadro antes do RunService.PreSimulation; por isso as poses são escritas ali.
+-- Juntas: os R15 de hoje do Roblox usam AnimationConstraint (Attachment0/Attachment1) no lugar de Motor6D; as duas
+-- servem (Transform funciona igual: parte1 = parte0 * C0 * Transform * C1⁻¹, com C0 = Attachment0.CFrame). Só
+-- procurar Motor6D fazia o R15 não achar junta nenhuma e nada mexer. R6 (só ombros) também funciona.
 -- Ângulos em graus, no espaço do tronco: frente = levanta o braço para a frente, lado = abre (+) ou fecha (-),
 -- giro = torce o braço, cotovelo = dobra o antebraço para a frente. O braço esquerdo é o espelho do direito.
 local Poses = {}
@@ -115,30 +117,110 @@ local mexidos = {} -- [personagem] = true (juntas com pose escrita)
 local memoria = setmetatable({}, { __mode = "k" }) -- [junta] = { escrito, base }
 local ligado = false
 
-local function juntas(personagem: Model)
-	local function m(pai: string, nome: string)
-		local p = personagem:FindFirstChild(pai)
-		local j = p and p:FindFirstChild(nome)
-		return if j and j:IsA("Motor6D") then j else nil
-	end
-	if personagem:FindFirstChild("UpperTorso") then
-		return { ombroD = m("RightUpperArm", "RightShoulder"), ombroE = m("LeftUpperArm", "LeftShoulder"), cotD = m("RightLowerArm", "RightElbow"),
-			cotE = m("LeftLowerArm", "LeftElbow"), cintura = m("UpperTorso", "Waist") }
-	end
-	return { ombroD = m("Torso", "Right Shoulder"), ombroE = m("Torso", "Left Shoulder") }
+local function ehJunta(j: Instance?): boolean
+	return j ~= nil and (j:IsA("Motor6D") or j:IsA("AnimationConstraint"))
 end
+-- Parte de cima da junta (Part0) e o quadro da junta nela (C0), para Motor6D e AnimationConstraint.
+local function paiDe(j): BasePart?
+	if j:IsA("Motor6D") then
+		return j.Part0
+	end
+	local a0 = j.Attachment0
+	local p = a0 and a0.Parent
+	return if p and p:IsA("BasePart") then p else nil
+end
+local function c0De(j): CFrame
+	if j:IsA("Motor6D") then
+		return j.C0
+	end
+	local a0 = j.Attachment0
+	return if a0 then a0.CFrame else CFrame.identity
+end
+local function filhoDe(j): Instance?
+	if j:IsA("Motor6D") then
+		return j.Part1
+	end
+	local a1 = j.Attachment1
+	return a1 and a1.Parent
+end
+Poses.ehJunta, Poses.paiDe, Poses.c0De = ehJunta, paiDe, c0De
 
--- A animação do Roblox reescreve Transform a cada passo; se não reescreveu, vale a base guardada.
-local function baseDe(j: Motor6D): CFrame
+-- Acha as juntas pelo nome (R15: RightShoulder...; R6: "Right Shoulder") ou, se o nome mudar, pela parte que a junta
+-- move. Guarda por personagem e procura de novo se alguma sumir.
+local VAGAS = {
+	ombroD = { nomes = { "RightShoulder", "Right Shoulder" }, partes = { "RightUpperArm", "Right Arm" } },
+	ombroE = { nomes = { "LeftShoulder", "Left Shoulder" }, partes = { "LeftUpperArm", "Left Arm" } },
+	cotD = { nomes = { "RightElbow" }, partes = { "RightLowerArm" } },
+	cotE = { nomes = { "LeftElbow" }, partes = { "LeftLowerArm" } },
+	cintura = { nomes = { "Waist" }, partes = { "UpperTorso" } },
+}
+local cacheJuntas = setmetatable({}, { __mode = "k" })
+local function juntas(personagem: Model)
+	local c = cacheJuntas[personagem]
+	if c and os.clock() - c.t < 3 then
+		local ok = true
+		for _, j in c.js do
+			if not j.Parent or not j:IsDescendantOf(personagem) then
+				ok = false
+				break
+			end
+		end
+		if ok then
+			return c.js
+		end
+	end
+	-- Se houver duas juntas para o mesmo lugar, vale a ligada, e entre ligadas a AnimationConstraint (a que o R15 usa).
+	local function melhor(atual, nova)
+		if not atual then
+			return nova
+		end
+		local ligadaAtual, ligadaNova = (atual :: any).Enabled ~= false, (nova :: any).Enabled ~= false
+		if ligadaNova ~= ligadaAtual then
+			return if ligadaNova then nova else atual
+		end
+		return if nova:IsA("AnimationConstraint") and not atual:IsA("AnimationConstraint") then nova else atual
+	end
+	local porNome, porParte = {}, {}
+	for _, d in personagem:GetDescendants() do
+		if ehJunta(d) then
+			porNome[d.Name] = melhor(porNome[d.Name], d)
+			local filho = filhoDe(d)
+			if filho then
+				porParte[filho.Name] = melhor(porParte[filho.Name], d)
+			end
+		end
+	end
+	local js = {}
+	for vaga, info in VAGAS do
+		for _, nome in info.nomes do
+			js[vaga] = js[vaga] or porNome[nome]
+		end
+		for _, parte in info.partes do
+			js[vaga] = js[vaga] or porParte[parte]
+		end
+	end
+	cacheJuntas[personagem] = { js = js, t = os.clock() }
+	return js
+end
+Poses.juntas = juntas
+
+-- Mesma pose (com folga de arredondamento: o motor pode guardar o CFrame com outra precisão).
+local function igual(a: CFrame, b: CFrame): boolean
+	return (a.Position - b.Position).Magnitude < 1e-3 and a.XVector:Dot(b.XVector) > 0.99999 and a.YVector:Dot(b.YVector) > 0.99999
+end
+-- A animação reescreve Transform a cada passo; se não reescreveu (é o que escrevemos), vale a base guardada.
+-- Sem isso, num quadro em que a animação não mexe na junta, a pose somaria em cima dela mesma (girando sem parar).
+local function baseDe(j): CFrame
 	local mem = memoria[j]
-	if mem and j.Transform == mem.escrito then
+	if mem and igual(j.Transform, mem.escrito) then
 		return mem.base
 	end
 	return j.Transform
 end
 -- Rotação no espaço do pai convertida para o Transform da junta (gira em volta do pivô).
-local function emJunta(j: Motor6D, rot: CFrame): CFrame
-	local r0 = j.C0 - j.C0.Position
+local function emJunta(j, rot: CFrame): CFrame
+	local c0 = c0De(j)
+	local r0 = c0 - c0.Position
 	return r0:Inverse() * rot * r0
 end
 -- Rotação (no espaço do pai da junta) que leva o braço pendurado (-Y) a apontar para o ponto "alvo" do mundo.
@@ -157,7 +239,7 @@ function Poses.apontar(paiCFrame: CFrame, c0: CFrame, alvo: Vector3): CFrame?
 	end
 	return CFrame.fromAxisAngle(eixo.Unit, math.acos(cosA))
 end
-local function escrever(j: Motor6D?, final: CFrame?, base: CFrame?)
+local function escrever(j, final: CFrame?, base: CFrame?)
 	if j and final then
 		j.Transform = final
 		memoria[j] = { escrito = final, base = base }
@@ -167,7 +249,7 @@ local function soltar(personagem: Model)
 	local js = juntas(personagem)
 	for _, j in js do
 		local mem = memoria[j]
-		if mem and j.Transform == mem.escrito then
+		if mem and igual(j.Transform, mem.escrito) then
 			j.Transform = mem.base
 		end
 		memoria[j] = nil
@@ -191,7 +273,7 @@ local function quadroPersonagem(personagem: Model, agora: number)
 	if not carregando and not q then
 		return false
 	end
-	local function junta(j: Motor6D?, alvoCarregar: CFrame?, alvoAcao: CFrame?)
+	local function junta(j, alvoCarregar: CFrame?, alvoAcao: CFrame?)
 		if not j then
 			return
 		end
@@ -212,8 +294,9 @@ local function quadroPersonagem(personagem: Model, agora: number)
 	local C = Poses.CARREGAR
 	-- Mira: o ombro direito vai da pose atual até apontar para o alvo, com o tranco somado em cima.
 	local ombroD = js.ombroD
-	local mira = if q and q.apontar and acao and acao.alvo and ombroD and ombroD.Part0
-		then Poses.apontar(ombroD.Part0.CFrame, ombroD.C0, acao.alvo)
+	local paiOmbro = ombroD and paiDe(ombroD)
+	local mira = if q and q.apontar and acao and acao.alvo and ombroD and paiOmbro
+		then Poses.apontar(paiOmbro.CFrame, c0De(ombroD), acao.alvo)
 		else nil
 	if mira and ombroD and q then
 		local base = baseDe(ombroD)
@@ -238,7 +321,7 @@ local function ligar()
 	end
 	ligado = true
 	local Players = game:GetService("Players")
-	game:GetService("RunService").Stepped:Connect(function()
+	game:GetService("RunService").PreSimulation:Connect(function()
 		local agora = os.clock()
 		local vistos = {}
 		for _, outro in Players:GetPlayers() do
