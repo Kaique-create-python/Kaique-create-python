@@ -274,7 +274,14 @@ confere(xerife:GetAttribute("NaPartida") == true and assassino:GetAttribute("NaP
 -- Tiro do xerife na cabeça do assassino (linha livre).
 por(assassino, CFrame.new(0, 3, -1660))
 por(xerife, CFrame.lookAt(Vector3.new(0, 3, -1640), Vector3.new(0, 3, -1660)))
-acao("tiro", xerife, assassino.Character.Head.Position)
+-- Ajuda de mira longe demais da linha do tiro não vale (o cliente não escolhe quem morre).
+acao("tiro", xerife, assassino.Character.Head.Position + Vector3.new(14, 0, 0), assassino.UserId)
+confere(assassino:GetAttribute("NaPartida") == true, "a ajuda de mira não vale longe da linha do tiro")
+Mundo.avancar(P.recargaTiro + 0.2)
+table.clear(avisos)
+-- Ajuda de mira: o ponto passa 3 studs ao lado (no servidor o assassino aparece atrasado), mas o cliente diz em quem
+-- mirou e ele está à vista e perto da linha: conta o acerto.
+acao("tiro", xerife, assassino.Character.Head.Position + Vector3.new(3, 0, 0), assassino.UserId)
 local tiro = aviso(nil, "tiro")
 confere(tiro and typeof(tiro.de) == "Vector3" and typeof(tiro.ate) == "Vector3", "o tiro manda o rastro para todos")
 confere(assassino:GetAttribute("NaPartida") == false, "o tiro elimina o assassino")

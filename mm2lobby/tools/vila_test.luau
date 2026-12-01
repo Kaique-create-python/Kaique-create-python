@@ -47,8 +47,27 @@ for _, d in vila:GetDescendants() do
 	end
 end
 confere(nascedouros == 0, "nenhum SpawnLocation dentro do mapa")
-confere(pecas <= 9000, string.format("peças dentro do orçamento (%d)", pecas))
-confere(luzes <= 80 and sombras <= 30, string.format("luzes dentro do orçamento (%d, %d com sombra)", luzes, sombras))
+confere(pecas <= 13000, string.format("peças dentro do orçamento (%d)", pecas))
+confere(luzes <= 110 and sombras <= 30, string.format("luzes dentro do orçamento (%d, %d com sombra)", luzes, sombras))
+-- Vila cheia: casas, sobrados com escada, lojas e o moinho com as pás prontas para girar.
+local casas, sobrados, lojas = 0, 0, {}
+for _, m in vila:GetChildren() do
+	if m:IsA("Model") and m:FindFirstChild("Entrada") then
+		casas += 1
+		if m:FindFirstChild("Entrepiso") and m:FindFirstChild("Rampa") then
+			sobrados += 1
+		end
+		local loja = string.match(m.Name, "^(%a+)_%d+$")
+		if loja and loja ~= "Casa" then
+			lojas[loja] = true
+		end
+	end
+end
+confere(casas >= 30, string.format("casas com porta (%d)", casas))
+confere(sobrados >= 8, string.format("sobrados com escada (%d)", sobrados))
+confere(lojas.Padaria and lojas.Armazem and lojas.Botica and lojas.Ferraria, "padaria, armazém, botica e ferraria")
+local pas = vila:FindFirstChild("Moinho") and vila.Moinho:FindFirstChild("Pas")
+confere(pas ~= nil and pas:FindFirstChild("Eixo") ~= nil and #pas:GetChildren() > 10, "pás do moinho agrupadas com o eixo (giram no cliente)")
 confere(chamas >= 40, string.format("chamas marcadas para tremular (%d)", chamas))
 
 -- Ponto dentro de uma peça (caixa orientada; bolas e cilindros contam como a caixa, o que é mais rígido).
@@ -149,6 +168,72 @@ local vistos = {}
 for _, t in travadas do
 	if not vistos[t] then
 		vistos[t] = true
+		print("    " .. t)
+	end
+end
+-- Escada dos sobrados: em cada degrau, o corpo (2 de largura, até 5 de altura acima do degrau) não bate em nada que
+-- colide na casa (contando as grades invisíveis), e no alto há patamar com piso.
+local escadasOk, escadasTotal, problemas = 0, 0, {}
+for _, m in vila:GetChildren() do
+	if m:IsA("Model") and m:FindFirstChild("Rampa") then
+		escadasTotal += 1
+		local colidem = {}
+		for _, p in m:GetDescendants() do
+			if p:IsA("BasePart") and p.CanCollide and p.Name ~= "Degrau" and p.Name ~= "Rampa" then
+				table.insert(colidem, p)
+			end
+		end
+		local degraus = {}
+		for _, p in m:GetChildren() do
+			if p:IsA("BasePart") and p.Name == "Degrau" then
+				table.insert(degraus, p)
+			end
+		end
+		table.sort(degraus, function(x, y)
+			return x.CFrame.Position.Y < y.CFrame.Position.Y
+		end)
+		local livreAqui = true
+		for _, dg in degraus do
+			local topo = dg.CFrame * CFrame.new(0, dg.Size.Y / 2, 0)
+			for _, lado in { -0.9, 0, 0.9 } do
+				for _, altura in { 0.6, 2.5, 4.8 } do
+					local q = (topo * CFrame.new(lado, altura, 0)).Position
+					for _, p in colidem do
+						if dentro(p, q) then
+							livreAqui = false
+							table.insert(problemas, string.format("%s: %s em cima do degrau", m.Name, p.Name))
+						end
+					end
+				end
+			end
+		end
+		-- Patamar: 1.5 depois do último degrau, na altura do piso de cima, tem piso embaixo e espaço em cima.
+		local ultimo = degraus[#degraus]
+		local alto = ultimo.CFrame * CFrame.new(0, ultimo.Size.Y / 2, 0) * CFrame.new(0, 0, ultimo.Size.Z / 2 + 1.5)
+		local temPiso = false
+		for _, p in colidem do
+			if p.Name == "Entrepiso" and dentro(p, (alto * CFrame.new(0, -0.2, 0)).Position) then
+				temPiso = true
+			end
+			if dentro(p, (alto * CFrame.new(0, 2.5, 0)).Position) then
+				livreAqui = false
+				table.insert(problemas, string.format("%s: %s no patamar", m.Name, p.Name))
+			end
+		end
+		if not temPiso then
+			livreAqui = false
+			table.insert(problemas, m.Name .. ": sem piso no patamar")
+		end
+		if livreAqui and #degraus >= 10 then
+			escadasOk += 1
+		end
+	end
+end
+confere(escadasTotal >= 8 and escadasOk == escadasTotal, string.format("dá para subir as escadas dos sobrados (%d de %d)", escadasOk, escadasTotal))
+local vistosEscada = {}
+for _, t in problemas do
+	if not vistosEscada[t] then
+		vistosEscada[t] = true
 		print("    " .. t)
 	end
 end

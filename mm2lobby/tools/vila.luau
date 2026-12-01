@@ -1,7 +1,9 @@
--- Primeiro mapa da partida: a Vila do Corvo. Tudo feito com peças (sem malhas nem imagens): ruas de pedra com meio-fio,
--- praça com poço, feira e quadro de avisos, casas de quatro estilos com interior mobiliado (sala, quarto, cozinha),
--- taverna, capela com torre do sino, moinho, cemitério, lago com píer, celeiro com plantação, portões, postes,
--- árvores e a cerca viva do limite. Pontos de nascimento ("Spawns") e de moedas ("MoedaSpots") ficam invisíveis.
+-- Primeiro mapa da partida: a Vila do Corvo. Tudo feito com peças (sem malhas nem imagens): praça com poço, feira e
+-- quadro de avisos; quatro quarteirões fechados por uma travessa de terra em anel, cada um com seis casas (sobrados com
+-- escada perto da praça, padaria, armazém e botica no térreo) e um quintal com horta e varal no miolo; casas de quatro
+-- estilos com interior mobiliado (sala, quarto, cozinha), ferraria, taverna, capela com torre do sino, moinho com pás
+-- que giram (no cliente), cemitério, lago com píer, celeiro com plantação, portões, postes e a cerca viva do limite.
+-- Pontos de nascimento ("Spawns") e de moedas ("MoedaSpots") ficam invisíveis.
 -- O mapa fica em ServerStorage.Mapas e a Partida copia para o Workspace a cada rodada.
 -- Convenção dos móveis: cf no chão, a frente olha para -Z e as costas ficam em +Z.
 -- Uso: local vila, contagem = require("./vila")(roblox)
@@ -357,7 +359,7 @@ return function(roblox)
 			peca(pai, "Prateleira", Vector3.new(3.8, 0.15, 1.5), cf * CFrame.new(0, y, 0), MADEIRA, M.Wood)
 			local x = -1.75
 			while x < 1.5 do
-				local larg = rnd(0.2, 0.36)
+				local larg = rnd(0.3, 0.5)
 				local alt = rnd(0.85, 1.35)
 				if rnd(0, 1) > 0.1 then
 					local inclina = if rnd(0, 1) > 0.85 then R(rnd(8, 16)) else 0
@@ -544,20 +546,18 @@ return function(roblox)
 		for _, lado in lados or { -1, 1 } do
 			local cfVen = origem * CFrame.new(cx + lado * (larg / 2 + larg / 4 + 0.15), cy, 0.12)
 			peca(pai, "Veneziana", Vector3.new(larg / 2, alt, 0.15), cfVen, corVen, M.WoodPlanks, { Colide = false })
-			for k = -1, 1 do
-				peca(pai, "Ripa", Vector3.new(larg / 2 - 0.2, 0.12, 0.08), cfVen * CFrame.new(0, k * alt / 4, 0.1), corVen:Lerp(RGB(0, 0, 0), 0.25), M.Wood,
-					{ Colide = false, Sombra = false })
-			end
+			peca(pai, "Ripa", Vector3.new(larg / 2 - 0.2, 0.14, 0.08), cfVen * CFrame.new(0, 0, 0.1), corVen:Lerp(RGB(0, 0, 0), 0.25), M.Wood,
+				{ Colide = false, Sombra = false })
 		end
 		if flores then
 			peca(pai, "Floreira", Vector3.new(larg, 0.7, 0.8), origem * CFrame.new(cx, y0 - 0.55, 0.75), MADEIRA, M.Wood, { Colide = false })
-			for k = 0, math.floor(larg / 0.5) - 1 do
-				bola(pai, "Flor", 0.4, origem * CFrame.new(x0 + 0.25 + k * 0.5, y0 - 0.05 + rnd(0, 0.2), 0.75 + rnd(-0.15, 0.15)), escolha(FLORES),
+			local n = math.max(2, math.floor(larg / 0.85))
+			local passo = larg / n
+			peca(pai, "Folhagem", Vector3.new(larg - 0.2, 0.35, 0.6), origem * CFrame.new(cx, y0 - 0.1, 0.8), escolha(FOLHAS), M.Grass,
+				{ Colide = false, Sombra = false })
+			for k = 0, n - 1 do
+				bola(pai, "Flor", 0.5, origem * CFrame.new(x0 + passo * (k + 0.5), y0 + 0.05 + rnd(0, 0.2), 0.75 + rnd(-0.15, 0.15)), escolha(FLORES),
 					M.SmoothPlastic, { Colide = false, Sombra = false })
-				if k % 2 == 0 then
-					bola(pai, "Folha", 0.45, origem * CFrame.new(x0 + 0.5 + k * 0.5, y0 - 0.15, 0.95), escolha(FOLHAS), M.Grass,
-						{ Colide = false, Sombra = false })
-				end
 			end
 		end
 	end
@@ -688,7 +688,7 @@ return function(roblox)
 		if estilo == "tijolo" then
 			-- Placas finas só do lado de fora, alternando o comprimento em cada face a cada fiada.
 			for _, xs in { -1, 1 } do
-				for _, zs in { -1, 1 } do
+				for _, zs in { -1 } do -- só as quinas da frente (as que a rua vê)
 					for k = 0, math.floor(H / 1.6) - 1 do
 						local y = piso + 0.4 + k * 1.6
 						local naFrente = if k % 2 == 0 then 1.4 else 0.95
@@ -735,8 +735,8 @@ return function(roblox)
 		for _, lado in { -1, 1 } do
 			local cfAgua = cf * CFrame.new(0, topo + 0.4 + sobe / 2 - 0.45, lado * (d / 4 + 0.6)) * CFrame.Angles(lado * inclinacao, 0, 0)
 			peca(m, "Telhado", Vector3.new(w + 2.4, 0.6, comprimento), cfAgua, corTelha, M.Slate)
-			for k = 1, 5 do
-				peca(m, "Telhas", Vector3.new(w + 2.5, 0.12, 0.3), cfAgua * CFrame.new(0, 0.35, -comprimento / 2 + k * comprimento / 6),
+			for k = 1, 3 do
+				peca(m, "Telhas", Vector3.new(w + 2.5, 0.12, 0.3), cfAgua * CFrame.new(0, 0.35, -comprimento / 2 + k * comprimento / 4),
 					corTelha:Lerp(RGB(0, 0, 0), 0.25), M.Slate, { Colide = false, Sombra = false })
 			end
 			peca(m, "Testeira", Vector3.new(w + 2.4, 0.7, 0.2), cfAgua * CFrame.new(0, -0.2, lado * (comprimento / 2 - 0.1)), MADEIRA_ESC, M.Wood,
@@ -974,9 +974,9 @@ return function(roblox)
 					{ Colide = false, Sombra = false })
 			end
 			prateleira(m, dentro * CFrame.new(xi - 0.6, 0, 0.8) * COSTAS_DIR)
-			prateleira(m, dentro * CFrame.new(0.4, 0, zi - 0.6))
+			prateleira(m, dentro * CFrame.new(xi - 2.6, 0, zi - 0.6)) -- ao lado da janela dos fundos, não na frente dela
 			for k = 0, 1 do
-				local cfC = dentro * CFrame.new(-xi + 4.4 + k * 2.3, 0, -zi + 1.4)
+				local cfC = dentro * CFrame.new(xi - 1.4 - k * 2.3, 0, -zi + 1.4)
 				caixote(m, cfC, 2)
 				for t = 0, 3 do
 					bola(m, "Maca", 0.6, cfC * CFrame.new(-0.45 + (t % 2) * 0.9, 2.2, -0.4 + math.floor(t / 2) * 0.8),
@@ -995,7 +995,7 @@ return function(roblox)
 		elseif interior == "botica" then
 			-- Botica: garrafas coloridas no fundo, ervas secando no teto, almofariz e caldeirão.
 			balcao(m, dentro * CFrame.new(xi - 3.6, 0, -zi + 4.2), 6, 3)
-			garrafas(m, dentro * CFrame.new(1.6, 0, zi - 0.5), 6,
+			garrafas(m, dentro * CFrame.new(xi - 3.3, 0, zi - 0.5), 5.4,
 				{ RGB(60, 150, 90), RGB(150, 40, 60), RGB(60, 80, 170), RGB(200, 160, 40), RGB(140, 60, 160) })
 			garrafas(m, dentro * CFrame.new(xi - 0.5, 0, 1.2) * COSTAS_DIR, 5, { RGB(60, 150, 90), RGB(150, 40, 60), RGB(200, 160, 40) })
 			cilindro(m, "Almofariz", 0.6, 0.8, dentro * CFrame.new(xi - 4.8, 3.5, -zi + 4.2), PEDRA3, M.Slate, { Colide = false, Sombra = false })
@@ -1670,87 +1670,170 @@ return function(roblox)
 	-- =================================================================================================
 	local chao = pasta(vila, "Chao")
 	peca(chao, "Grama", Vector3.new(420, 4, 420), L(0, -2, 0), RGB(78, 104, 54), M.Grass)
-	local function rua(nome, x0, x1, z0, z1)
+	-- Rua de pedra com meio-fio e bueiros, ou travessa de terra batida com pedriscos (op.terra).
+	local function rua(nome, x0, x1, z0, z1, op)
+		op = op or {}
 		local sx, sz = x1 - x0, z1 - z0
 		local cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
-		peca(chao, nome, Vector3.new(sx, 0.2, sz), L(cx, 0.1, cz), RGB(118, 112, 104), M.Cobblestone)
-		if sx > sz then
-			for _, lado in { -1, 1 } do
-				peca(chao, "MeioFio", Vector3.new(sx, 0.35, 0.5), L(cx, 0.17, cz + lado * (sz / 2 + 0.25)), PEDRA2, M.Concrete, { Sombra = false })
+		if op.terra then
+			peca(chao, nome, Vector3.new(sx, 0.16, sz), L(cx, 0.08, cz), RGB(124, 100, 74), M.Ground)
+			for _ = 1, math.floor(sx * sz / 90) do
+				local px, pz = rnd(x0 + 0.6, x1 - 0.6), rnd(z0 + 0.6, z1 - 0.6)
+				peca(chao, "Pedrisco", Vector3.new(rnd(0.5, 1.1), 0.12, rnd(0.4, 0.9)), L(px, 0.18, pz) * CFrame.Angles(0, R(rnd(0, 180)), 0),
+					escolha({ PEDRA, PEDRA2, PEDRA3 }), M.Slate, { Colide = false, Sombra = false })
 			end
 		else
-			for _, lado in { -1, 1 } do
-				peca(chao, "MeioFio", Vector3.new(0.5, 0.35, sz), L(cx + lado * (sx / 2 + 0.25), 0.17, cz), PEDRA2, M.Concrete, { Sombra = false })
+			peca(chao, nome, Vector3.new(sx, 0.2, sz), L(cx, 0.1, cz), RGB(118, 112, 104), M.Cobblestone)
+			local comprimento = math.max(sx, sz)
+			for k = 1, math.floor(comprimento / 26) do
+				local t = -comprimento / 2 + k * 26
+				local px, pz = if sx > sz then cx + t else cx + 4.4, if sx > sz then cz + 4.4 else cz + t
+				peca(chao, "Bueiro", Vector3.new(1.6, 0.05, 1.6), L(px, 0.22, pz), RGB(46, 44, 42), M.DiamondPlate, { Colide = false, Sombra = false })
 			end
 		end
-		-- Bueiros de ferro a cada tanto.
-		local comprimento = math.max(sx, sz)
-		for k = 1, math.floor(comprimento / 26) do
-			local t = -comprimento / 2 + k * 26
-			local px, pz = if sx > sz then cx + t else cx + 4.4, if sx > sz then cz + 4.4 else cz + t
-			peca(chao, "Bueiro", Vector3.new(1.6, 0.05, 1.6), L(px, 0.22, pz), RGB(46, 44, 42), M.DiamondPlate, { Colide = false, Sombra = false })
+		if not op.semMeioFio and not op.terra then
+			if sx > sz then
+				for _, lado in { -1, 1 } do
+					peca(chao, "MeioFio", Vector3.new(sx, 0.35, 0.5), L(cx, 0.17, cz + lado * (sz / 2 + 0.25)), PEDRA2, M.Concrete, { Sombra = false })
+				end
+			else
+				for _, lado in { -1, 1 } do
+					peca(chao, "MeioFio", Vector3.new(0.5, 0.35, sz), L(cx + lado * (sx / 2 + 0.25), 0.17, cz), PEDRA2, M.Concrete, { Sombra = false })
+				end
+			end
 		end
 		reservar(x0 - 1, x1 + 1, z0 - 1, z1 + 1)
 	end
-	rua("RuaNorte", -6, 6, -72, -23)
-	rua("RuaSul", -6, 6, 23, 100)
-	rua("RuaOeste", -100, -23, -6, 6)
-	rua("RuaLeste", 23, 100, -6, 6)
+	-- Ruas principais: da praça até o anel, o cruzamento (sem meio-fio) e depois até os portões e o adro da capela.
+	rua("RuaNorte", -6, 6, -62, -23)
+	rua("CruzamentoNorte", -6, 6, -70, -62, { semMeioFio = true })
+	rua("AdroCapela", -6, 6, -76, -70, { semMeioFio = true })
+	rua("RuaSul", -6, 6, 23, 62)
+	rua("CruzamentoSul", -6, 6, 62, 70, { semMeioFio = true })
+	rua("RuaSulFora", -6, 6, 70, 100)
+	rua("RuaOeste", -62, -23, -6, 6)
+	rua("CruzamentoOeste", -70, -62, -6, 6, { semMeioFio = true })
+	rua("RuaOesteFora", -100, -70, -6, 6)
+	rua("RuaLeste", 23, 62, -6, 6)
+	rua("CruzamentoLeste", 62, 70, -6, 6, { semMeioFio = true })
+	rua("RuaLesteFora", 70, 100, -6, 6)
+	-- Anel de travessas de terra batida que fecha os quatro quarteirões.
+	for _, lado in { -1, 1 } do
+		rua("TravessaNorte", if lado < 0 then -70 else 6, if lado < 0 then -6 else 70, -70, -62, { terra = true })
+		rua("TravessaSul", if lado < 0 then -70 else 6, if lado < 0 then -6 else 70, 62, 70, { terra = true })
+		rua("TravessaOeste", -70, -62, if lado < 0 then -62 else 6, if lado < 0 then -6 else 62, { terra = true })
+		rua("TravessaLeste", 62, 70, if lado < 0 then -62 else 6, if lado < 0 then -6 else 62, { terra = true })
+	end
 	cilindro(chao, "Praca", 0.25, 48, L(0, 0.12, 0), RGB(132, 126, 116), M.Cobblestone)
 	cilindro(chao, "PracaAnel", 0.27, 30, L(0, 0.12, 0), RGB(150, 140, 126), M.Cobblestone, { Sombra = false })
 	cilindro(chao, "PracaBorda", 0.3, 49.5, L(0, 0.08, 0), PEDRA2, M.Concrete)
 	reservar(-25, 25, -25, 25)
-	-- Limite: cerca viva alta com parede invisível, teto invisível e pinheiros do lado de fora.
+	-- Limite: cerca viva alta com parede invisível, teto invisível e pinheiros do lado de fora. Mais fechado que antes:
+	-- a vila agora é cheia de casas até a cerca (o norte vai mais longe por causa da capela e do moinho).
+	local NORTE, SUL, OESTE, LESTE = -126, 106, -106, 106
+	local meioZ, fundoZ, larguraX = (NORTE + SUL) / 2, SUL - NORTE, LESTE - OESTE
 	local limite = pasta(vila, "Limite")
-	for _, lado in { { 0, -122, 247, 3 }, { 0, 122, 247, 3 }, { -122, 0, 3, 247 }, { 122, 0, 3, 247 } } do
+	for _, lado in { { 0, NORTE, larguraX + 3, 3 }, { 0, SUL, larguraX + 3, 3 }, { OESTE, meioZ, 3, fundoZ + 3 }, { LESTE, meioZ, 3, fundoZ + 3 } } do
 		peca(limite, "CercaViva", Vector3.new(lado[3], 7, lado[4]), L(lado[1], 3.5, lado[2]), RGB(48, 82, 40), M.Grass)
 		peca(limite, "CercaVivaTopo", Vector3.new(lado[3] + 0.6, 1, lado[4] + 0.6), L(lado[1], 7.2, lado[2]), RGB(56, 92, 46), M.Grass, { Sombra = false })
 		peca(limite, "Parede", Vector3.new(lado[3], 60, lado[4]), L(lado[1], 30, lado[2]), RGB(0, 0, 0), M.SmoothPlastic, { Transparencia = 1, Sombra = false })
 	end
-	peca(limite, "Teto", Vector3.new(250, 2, 250), L(0, 61, 0), RGB(0, 0, 0), M.SmoothPlastic, { Transparencia = 1, Sombra = false })
+	peca(limite, "Teto", Vector3.new(larguraX + 6, 2, fundoZ + 6), L(0, 61, meioZ), RGB(0, 0, 0), M.SmoothPlastic, { Transparencia = 1, Sombra = false })
 
 	-- =================================================================================================
 	-- Montagem
 	-- =================================================================================================
-	local CASAS = {
-		-- { x, z, largura, fundo, giro, estilo, interior } — a porta sempre olha para a rua.
-		{ -20, -40, 18, 15, -90, "enxaimel", "sala" },
-		{ -20, -62, 16, 14, -90, "tijolo", "quarto" },
-		{ 20, -40, 18, 15, 90, "pedra", "cozinha" },
-		{ 20, -62, 16, 14, 90, "enxaimel", "quarto" },
-		{ -20, 40, 18, 16, -90, "madeira", "cozinha" },
-		{ -20, 70, 16, 14, -90, "enxaimel", "sala" },
-		{ 20, 42, 18, 15, 90, "tijolo", "sala" },
-		{ 20, 70, 16, 14, 90, "pedra", "quarto" },
-		{ -44, -20, 16, 14, 180, "tijolo", "cozinha" },
-		{ -76, -20, 16, 14, 180, "enxaimel", "quarto" },
-		{ -44, 20, 16, 15, 0, "pedra", "sala" },
-		{ -76, 20, 16, 14, 0, "madeira", "cozinha" },
-		{ 46, -20, 18, 14, 180, "enxaimel", "sala" },
-		{ 46, 20, 16, 15, 0, "madeira", "quarto" },
-		{ 78, 20, 16, 14, 0, "tijolo", "cozinha" },
+	-- Quarteirões: em cada quadrante (sx, sz) seis casas: duas de frente para cada rua principal (as perto da praça são
+	-- sobrados, alguns com loja embaixo) e duas de frente para a travessa do anel, com um quintal no miolo.
+	-- Coordenadas do quadrante: a = distância da rua norte-sul, b = distância da rua leste-oeste.
+	local QUADRANTES = {
+		{ sx = 1, sz = -1, estilos = { "enxaimel", "tijolo", "pedra", "madeira", "enxaimel", "pedra" }, lojaA = "padaria", lojaB = "sala",
+			dentro = { "quarto", "cozinha", "sala" } },
+		{ sx = -1, sz = -1, estilos = { "pedra", "enxaimel", "enxaimel", "tijolo", "madeira", "enxaimel" }, lojaA = "sala", lojaB = "armazem",
+			dentro = { "cozinha", "quarto", "cozinha" } },
+		{ sx = 1, sz = 1, estilos = { "tijolo", "madeira", "enxaimel", "pedra", "tijolo", "madeira" }, lojaA = "botica", lojaB = "sala",
+			dentro = { "sala", "cozinha", "quarto" } },
+		{ sx = -1, sz = 1, estilos = { "enxaimel", "pedra", "pedra", "enxaimel", "pedra", "tijolo" }, lojaA = "sala", lojaB = "sala",
+			dentro = { "quarto", "sala", "cozinha" } },
 	}
-	for i, q in CASAS do
-		local _, cfCasa = casa(q[1], q[2], q[3], q[4], q[5], q[6], q[7])
-		-- Pilha de lenha ou barril com caixote do lado de fora.
-		if i % 3 == 0 then
-			lenha(vila, cfCasa * CFrame.new(q[3] / 2 + 1.3, 0, 1) * CFrame.Angles(0, R(90), 0))
-		elseif i % 3 == 1 then
-			barril(vila, cfCasa * CFrame.new(-q[3] / 2 - 1.5, 0, -q[4] / 2 + 2))
-			caixote(vila, cfCasa * CFrame.new(-q[3] / 2 - 1.6, 0, -q[4] / 2 + 4.4) * CFrame.Angles(0, R(rnd(-20, 20)), 0), 1.8)
+	local function casaQ(q, a, b, w, d, da, db, estilo, interior, op)
+		local dx, dz = da * q.sx, db * q.sz
+		local giro = math.round(math.deg(math.atan2(-dx, -dz)))
+		return casa(a * q.sx, b * q.sz, w, d, giro, estilo, interior, op)
+	end
+	local function Q(q, a, b)
+		return L(a * q.sx, 0, b * q.sz)
+	end
+	local function reservarQ(q, a0, a1, b0, b1)
+		reservar(math.min(a0 * q.sx, a1 * q.sx), math.max(a0 * q.sx, a1 * q.sx), math.min(b0 * q.sz, b1 * q.sz), math.max(b0 * q.sz, b1 * q.sz))
+	end
+	local quintal = pasta(vila, "Quintais")
+	local postes = pasta(vila, "Postes")
+	for _, q in QUADRANTES do
+		local e = q.estilos
+		casaQ(q, 17.5, 34, 18, 15, -1, 0, e[1], q.lojaA, { andares = 2 })
+		casaQ(q, 17.5, 53.5, 16, 15, -1, 0, e[2], q.dentro[1])
+		casaQ(q, 35, 17.5, 18, 15, 0, -1, e[3], q.lojaB, { andares = 2 })
+		casaQ(q, 53.5, 17.5, 16, 15, 0, -1, e[4], q.dentro[2])
+		casaQ(q, 51.5, 38, 16, 15, 1, 0, e[5], q.dentro[3])
+		casaQ(q, 51.5, 54.5, 14, 15, 1, 0, e[6], "quarto")
+		-- Quintal: horta com canteiros, varal, árvore, barril e um banco.
+		for fila = 0, 2 do
+			local b = 30.6 + fila * 2.7
+			local cfCanteiro = Q(q, 35, b)
+			peca(quintal, "Canteiro", Vector3.new(10, 0.45, 1.6), cfCanteiro * CFrame.new(0, 0.22, 0), RGB(92, 66, 44), M.Ground, { Sombra = false })
+			for k = 0, 4 do
+				local cfP = Q(q, 31 + k * 2, b) * CFrame.new(rnd(-0.2, 0.2), 0, 0)
+				if fila == 1 then
+					cilindro(quintal, "Cenoura", 1.1, 0.5, cfP * CFrame.new(0, 0.9, 0), RGB(96, 150, 56), M.Grass, { Colide = false, Sombra = false })
+				else
+					bola(quintal, "Repolho", 1.1, cfP * CFrame.new(0, 0.85, 0), escolha({ RGB(96, 140, 60), RGB(120, 160, 80) }), M.Grass,
+						{ Colide = false, Sombra = false })
+				end
+			end
 		end
+		varal(quintal, CENTRO + Vector3.new(29.5 * q.sx, 0, 46 * q.sz), CENTRO + Vector3.new(29.5 * q.sx, 0, 59 * q.sz))
+		arvore(Q(q, 36.5, 52), rnd(0.8, 1))
+		barril(quintal, Q(q, 39.5, 41.5))
+		banco(quintal, Q(q, 33, 41.6) * CFrame.Angles(0, if q.sz > 0 then math.pi else 0, 0))
+		reservarQ(q, 26, 43, 27, 62)
+		moedaEm(Q(q, 35, 44) * CFrame.new(0, 0.6, 0))
+		-- Postes nas ruas principais (no vão entre as casas) e na esquina do anel.
+		poste(postes, Q(q, 7.6, 44) * CFrame.Angles(0, R(if q.sx > 0 then 90 else -90), 0), false)
+		poste(postes, Q(q, 44, 7.6) * CFrame.Angles(0, R(if q.sz > 0 then 0 else 180), 0), false)
+		local esquina = CENTRO + Vector3.new(60.6 * q.sx, 0, 60.6 * q.sz)
+		poste(postes, BASE * CFrame.lookAt(Vector3.new(60.6 * q.sx, 0, 60.6 * q.sz), Vector3.new(66 * q.sx, 0, 66 * q.sz)), false)
+		reservar(esquina.X - CENTRO.X - 1, esquina.X - CENTRO.X + 1, esquina.Z - CENTRO.Z - 1, esquina.Z - CENTRO.Z + 1)
+		-- Moedas e nascimento nas travessas.
+		moedaEm(L(66 * q.sx, 0.4, 40 * q.sz))
+		moedaEm(L(40 * q.sx, 0.4, 66 * q.sz))
+		spawnEm(L(66 * q.sx, 0.4, 66 * q.sz))
+	end
+	-- Fora do anel: casas viradas para a travessa (oeste, leste e sul), a ferraria e a taverna.
+	local FORA = {
+		{ -81, -26, 16, 15, -90, "madeira", "cozinha" },
+		{ -81, -48, 16, 15, -90, "pedra", "quarto" },
+		{ -81, 20, 18, 15, -90, "pedra", "ferraria" },
+		{ 81, -48, 16, 15, 90, "enxaimel", "sala" },
+		{ 84, 19, 18, 14, 0, "tijolo", "cozinha" },
+		{ 81, 44, 16, 15, 90, "madeira", "quarto" },
+		{ -22, 81, 18, 15, 0, "enxaimel", "sala" },
+		{ 22, 81, 18, 15, 0, "pedra", "cozinha" },
+	}
+	for _, f in FORA do
+		casa(f[1], f[2], f[3], f[4], f[5], f[6], f[7], { quintal = true })
 	end
 	-- Taverna no fim da rua leste e o celeiro da fazenda.
-	local _, cfTaverna = casa(82, -22, 22, 16, 180, "enxaimel", "taverna")
-	carroca(vila, cfTaverna * CFrame.new(-15, 0, -4) * CFrame.Angles(0, R(10), 0))
+	local _, cfTaverna = casa(86, -24, 22, 16, 180, "enxaimel", "taverna")
+	carroca(vila, cfTaverna * CFrame.new(14.5, 0, -4) * CFrame.Angles(0, R(10), 0))
 	for k = 0, 2 do
-		barril(vila, cfTaverna * CFrame.new(13.2, 0, -5 + k * 2.3))
+		barril(vila, cfTaverna * CFrame.new(-13.2, 0, -5 + k * 2.3))
 	end
-	local _, cfCeleiro = casa(-62, 80, 16, 14, -90, "celeiro", "celeiro")
+	local _, cfCeleiro = casa(-88, 44, 16, 14, -90, "celeiro", "celeiro")
 	carroca(vila, cfCeleiro * CFrame.new(10.5, 0, -12) * CFrame.Angles(0, R(-30), 0))
 	-- Capela no fim da rua norte, com a frente para a praça.
-	capela(L(0, 0, -100) * CFrame.Angles(0, math.pi, 0))
-	reservar(-14, 14, -119, -70)
+	capela(L(0, 0, -104) * CFrame.Angles(0, math.pi, 0))
+	reservar(-14, 14, -124, -72)
 	-- Praça: poço, feira, quadro de avisos, bancos, postes e a placa de direções.
 	poco(L(0, 0, 0))
 	local function olhandoCentro(x, z)
@@ -1779,16 +1862,17 @@ return function(roblox)
 		local ang = R(a * 90 + 45)
 		banco(praca, olhandoCentro(math.sin(ang) * 21.5, math.cos(ang) * 21.5))
 	end
-	local postes = pasta(vila, "Postes")
 	for _, p in { { 8.5, -19.5 }, { 19.5, 8.5 }, { -8.5, 19.5 }, { -19.5, -8.5 } } do
 		poste(postes, olhandoCentro(p[1], p[2]), true)
 	end
-	placaDirecao(praca, L(8.5, 0, 19.5), { { "CAPELA", -4 }, { "TAVERNA", -60 }, { "MOINHO", 24 }, { "FAZENDA", 121 }, { "LAGO", -132 } })
-	-- Postes ao longo das ruas (lanterna para o lado da rua).
-	for _, p in { { 7.6, -34, 90 }, { -7.6, -56, -90 }, { -7.6, 34, -90 }, { 7.6, 56, 90 }, { -7.6, 80, -90 }, { 7.6, 96, 90 } } do
-		poste(postes, L(p[1], 0, p[2]) * CFrame.Angles(0, R(p[3]), 0), false)
+	local function rumo(x, z)
+		local dx, dz = x - 8.5, z - 19.5
+		return math.deg(math.atan2(-dx, -dz))
 	end
-	for _, p in { { -34, 7.6, 0 }, { -58, -7.6, 180 }, { -84, 7.6, 0 }, { 34, -7.6, 180 }, { 58, 7.6, 0 }, { 66, -7.6, 180 }, { 92, 7.6, 0 } } do
+	placaDirecao(praca, L(8.5, 0, 19.5), { { "CAPELA", rumo(0, -104) }, { "TAVERNA", rumo(86, -24) }, { "MOINHO", rumo(-44, -100) },
+		{ "FAZENDA", rumo(-80, 89) }, { "LAGO", rumo(86, 84) } })
+	-- Postes nas ruas de fora do anel (lanterna para o lado da rua).
+	for _, p in { { 7.6, 84, 90 }, { -7.6, 92, -90 }, { -84, 7.6, 0 }, { -92, -7.6, 180 }, { 84, -7.6, 180 }, { 92, 7.6, 0 } } do
 		poste(postes, L(p[1], 0, p[2]) * CFrame.Angles(0, R(p[3]), 0), false)
 	end
 	-- Portões nos fins das ruas (lanternas viradas para dentro da vila).
@@ -1799,19 +1883,19 @@ return function(roblox)
 	reservar(98, 104, -12, 12)
 	reservar(-12, 12, 98, 104)
 	-- Moinho, cemitério e lago.
-	moinho(BASE * CFrame.lookAt(Vector3.new(-44, 0, -98), Vector3.new(-10, 0, -40)))
-	reservar(-58, -30, -112, -82)
-	cemiterio(L(36, 0, -100) * CFrame.Angles(0, math.pi, 0), 26, 24)
-	reservar(21, 51, -114, -84)
-	lago(L(64, 0, 70), 11)
-	reservar(50, 78, 55, 84)
-	-- Plantação com espantalho, feno e cerca (canto sudoeste).
+	moinho(BASE * CFrame.lookAt(Vector3.new(-44, 0, -100), Vector3.new(-10, 0, -40)))
+	reservar(-58, -30, -114, -84)
+	cemiterio(L(38, 0, -100) * CFrame.Angles(0, math.pi, 0), 26, 24)
+	reservar(23, 53, -114, -86)
+	lago(L(86, 0, 84), 11)
+	reservar(72, 100, 70, 98)
+	-- Plantação com espantalho, feno e cerca (canto sudoeste, atrás do celeiro).
 	local roca = pasta(vila, "Plantacao")
 	for fila = 0, 6 do
-		local zf = 50 + fila * 3.1
-		peca(roca, "Sulco", Vector3.new(30, 0.5, 1.6), L(-78, 0.25, zf), RGB(92, 66, 44), M.Ground, { Sombra = false })
+		local zf = 78 + fila * 3.1
+		peca(roca, "Sulco", Vector3.new(30, 0.5, 1.6), L(-80, 0.25, zf), RGB(92, 66, 44), M.Ground, { Sombra = false })
 		for k = 0, 9 do
-			local px = -91.5 + k * 3 + rnd(-0.3, 0.3)
+			local px = -93.5 + k * 3 + rnd(-0.3, 0.3)
 			if fila % 2 == 0 then
 				bola(roca, "Repolho", 1.2, L(px, 0.95, zf), escolha({ RGB(96, 140, 60), RGB(120, 160, 80) }), M.Grass, { Colide = false, Sombra = false })
 			else
@@ -1822,7 +1906,7 @@ return function(roblox)
 			end
 		end
 	end
-	local cfEsp = L(-78, 0, 60)
+	local cfEsp = L(-80, 0, 88.85)
 	cilindro(roca, "EspantalhoPoste", 7, 0.4, cfEsp * CFrame.new(0, 3.5, 0), MADEIRA, M.Wood)
 	peca(roca, "EspantalhoBracos", Vector3.new(5, 0.35, 0.35), cfEsp * CFrame.new(0, 5.2, 0), MADEIRA, M.Wood)
 	peca(roca, "EspantalhoCorpo", Vector3.new(2, 2.6, 1), cfEsp * CFrame.new(0, 4.6, 0), RGB(120, 70, 50), M.Fabric)
@@ -1832,34 +1916,27 @@ return function(roblox)
 	bola(roca, "EspantalhoCabeca", 1.4, cfEsp * CFrame.new(0, 6.6, 0), RGB(200, 170, 110), M.Fabric)
 	cilindro(roca, "EspantalhoAba", 0.2, 2.6, cfEsp * CFrame.new(0, 7.25, 0), RGB(70, 50, 36), M.Fabric)
 	cilindro(roca, "EspantalhoChapeu", 1, 1.3, cfEsp * CFrame.new(0, 7.8, 0), RGB(70, 50, 36), M.Fabric)
-	for _, xy in { { -57.4, 1.3 }, { -54.6, 1.3 }, { -56, 3.45 } } do
-		peca(roca, "Feno", Vector3.new(3, 2.6, 2.6), L(xy[1], xy[2], 68) * CFrame.Angles(0, R(90), 0), RGB(212, 178, 92), M.Grass, { Forma = CILINDRO })
+	for _, xy in { { -61.4, 1.3 }, { -58.6, 1.3 }, { -60, 3.45 } } do
+		peca(roca, "Feno", Vector3.new(3, 2.6, 2.6), L(xy[1], xy[2], 97) * CFrame.Angles(0, R(90), 0), RGB(212, 178, 92), M.Grass, { Forma = CILINDRO })
 	end
 	local c0 = CENTRO
-	cerca(roca, c0 + Vector3.new(-98, 0, 44), c0 + Vector3.new(-80, 0, 44))
-	cerca(roca, c0 + Vector3.new(-74, 0, 44), c0 + Vector3.new(-50, 0, 44))
-	cerca(roca, c0 + Vector3.new(-98, 0, 44), c0 + Vector3.new(-98, 0, 96))
-	cerca(roca, c0 + Vector3.new(-98, 0, 96), c0 + Vector3.new(-50, 0, 96))
-	cerca(roca, c0 + Vector3.new(-50, 0, 44), c0 + Vector3.new(-50, 0, 66))
-	reservar(-99, -49, 43, 97)
-	moedaEm(L(-70, 0.6, 58))
-	moedaEm(L(-86, 0.6, 64))
-	moedaEm(L(-56, 0.6, 52))
-	spawnEm(L(-60, 0.2, 58))
-	-- Varais nos quintais.
-	varal(vila, c0 + Vector3.new(-36, 0, -46), c0 + Vector3.new(-36, 0, -58))
-	varal(vila, c0 + Vector3.new(36, 0, 48), c0 + Vector3.new(36, 0, 62))
-	varal(vila, c0 + Vector3.new(-37, 0, 46), c0 + Vector3.new(-37, 0, 60))
-	reservar(-38, -34, -59, -45)
-	reservar(34, 38, 47, 63)
-	reservar(-39, -35, 45, 61)
-	-- Árvores e arbustos onde houver espaço.
+	cerca(roca, c0 + Vector3.new(-100, 0, 74), c0 + Vector3.new(-84, 0, 74))
+	cerca(roca, c0 + Vector3.new(-78, 0, 74), c0 + Vector3.new(-56, 0, 74))
+	cerca(roca, c0 + Vector3.new(-100, 0, 74), c0 + Vector3.new(-100, 0, 103))
+	cerca(roca, c0 + Vector3.new(-100, 0, 103), c0 + Vector3.new(-56, 0, 103))
+	cerca(roca, c0 + Vector3.new(-56, 0, 74), c0 + Vector3.new(-56, 0, 88))
+	reservar(-101, -55, 73, 104)
+	moedaEm(L(-70, 0.6, 82.65))
+	moedaEm(L(-86, 0.6, 92))
+	moedaEm(L(-62, 0.6, 85.2))
+	spawnEm(L(-62, 0.2, 79))
+	-- Árvores e arbustos onde ainda houver espaço (agora sobra pouco: a vila é fechada).
 	local arvores = 0
-	for _ = 1, 260 do
-		if arvores >= 46 then
+	for _ = 1, 400 do
+		if arvores >= 34 then
 			break
 		end
-		local x, z = rnd(-114, 114), rnd(-114, 114)
+		local x, z = rnd(OESTE + 6, LESTE - 6), rnd(NORTE + 6, SUL - 6)
 		if livre(x, z, 4.5) then
 			reservar(x - 3, x + 3, z - 3, z + 3)
 			if rnd(0, 1) > 0.35 then
@@ -1871,11 +1948,11 @@ return function(roblox)
 		end
 	end
 	local arbustos = 0
-	for _ = 1, 240 do
-		if arbustos >= 34 then
+	for _ = 1, 400 do
+		if arbustos >= 36 then
 			break
 		end
-		local x, z = rnd(-116, 116), rnd(-116, 116)
+		local x, z = rnd(OESTE + 4, LESTE - 4), rnd(NORTE + 4, SUL - 4)
 		if livre(x, z, 1.8) then
 			reservar(x - 1.5, x + 1.5, z - 1.5, z + 1.5)
 			arbusto(L(x, 0, z))
@@ -1885,25 +1962,25 @@ return function(roblox)
 	-- Pinheiros do lado de fora da cerca viva, para o mapa parecer cercado por mata.
 	for k = 0, 47 do
 		local lado = k % 4
-		local t = (math.floor(k / 4) / 12) * 240 - 120 + rnd(-6, 6)
-		local fora = 130 + rnd(0, 14)
+		local t = math.floor(k / 4) / 11 + rnd(-0.03, 0.03)
+		local fora = 8 + rnd(0, 12)
 		local x, z
 		if lado == 0 then
-			x, z = t, -fora
+			x, z = OESTE + t * larguraX, NORTE - fora
 		elseif lado == 1 then
-			x, z = t, fora
+			x, z = OESTE + t * larguraX, SUL + fora
 		elseif lado == 2 then
-			x, z = -fora, t
+			x, z = OESTE - fora, NORTE + t * fundoZ
 		else
-			x, z = fora, t
+			x, z = LESTE + fora, NORTE + t * fundoZ
 		end
 		pinheiro(L(x, 0, z), rnd(1.2, 1.8))
 	end
 	-- Moedas e nascimentos nas ruas e na praça.
-	for _, z in { -30, -52, 30, 52, 76, 94 } do
+	for _, z in { -44, 44, 85 } do
 		moedaEm(L(rnd(-3, 3), 0.4, z))
 	end
-	for _, x in { -30, -54, -80, 30, 54, 90 } do
+	for _, x in { -44, 44, -85, 85 } do
 		moedaEm(L(x, 0.4, rnd(-3, 3)))
 	end
 	for a = 0, 7 do
@@ -1912,7 +1989,7 @@ return function(roblox)
 	for a = 0, 3 do
 		spawnEm(BASE * CFrame.Angles(0, R(a * 90 + 20), 0) * CFrame.new(0, 0.4, -18))
 	end
-	for _, p in { { 0, -48 }, { 0, 62 }, { -60, 0 }, { 60, 0 } } do
+	for _, p in { { 0, -48 }, { 0, 50 }, { -50, 0 }, { 50, 0 } } do
 		spawnEm(L(p[1], 0.4, p[2]))
 	end
 	contagem.arvores, contagem.arbustos = arvores, arbustos

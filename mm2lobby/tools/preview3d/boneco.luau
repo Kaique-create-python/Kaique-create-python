@@ -59,6 +59,14 @@ local function personagem(lista, raiz, pose, naMao)
 		local p = pose and (if lado == 1 then pose.D else pose.E)
 		local pivo = CFrame.new(lado * 1.0, 0.6, 0)
 		local rot = if p then Poses.ombro(p, lado) else CFrame.identity
+		-- Mira (tiro): o braço direito aponta para pose.alvo, com o tranco (pose.D) somado em cima.
+		if lado == 1 and pose and pose.alvo then
+			local mira = Poses.apontar(tronco, pivo, pose.alvo)
+			if mira then
+				rot = (if p then Poses.ombro(p, 1) else CFrame.identity) * mira
+				p = { frente = 0, lado = 0, giro = 0, cotovelo = 0 }
+			end
+		end
 		local braco = tronco * pivo * rot * CFrame.new(lado * 0.5, -0.45, 0)
 		caixa(lista, Vector3.new(1, 1.2, 1), braco, PELE)
 		local cot = if p then Poses.cotovelo(p) else CFrame.identity
@@ -71,7 +79,7 @@ local function personagem(lista, raiz, pose, naMao)
 			local m = Modelos.criar(naMao)
 			local pegada = m:FindFirstChild("Cabo")
 			local centro = pegada.CFrame.Position
-			local a = math.rad(20)
+			local a = if naMao.tipo == "faca" then math.rad(20) else 0 -- igual à Partida: faca um pouco para cima, revólver reto
 			local c, s = math.cos(a), math.sin(a)
 			local grip = CFrame.new(0, 0, 0, -1, 0, 0, 0, c, s, 0, s, -c)
 			local maoGrip = mao * CFrame.new(0, -0.15, 0) * CFrame.Angles(math.rad(-90), 0, 0)
@@ -114,6 +122,24 @@ end
 vista("lancar_16", Vector3.new(-7, 2.4, -4.5), Vector3.new(0, 1.2, 0), function(lista)
 	personagem(lista, raiz, Poses.quadro("lancar", 0.16), faca)
 end)
+-- Aperto no Bob (carregar + o aperto somado no pico).
+local function somar(a, b)
+	return { frente = a.frente + b.frente, lado = a.lado + b.lado, giro = a.giro + b.giro, cotovelo = a.cotovelo + b.cotovelo }
+end
+vista("boneco_aperto", Vector3.new(0, 1.0, -10), Vector3.new(0, 0.4, -0.6), function(lista)
+	local q = Poses.quadro("boneco", 0.06)
+	personagem(lista, raiz, { D = somar(Poses.CARREGAR.D, q.D), E = somar(Poses.CARREGAR.E, q.E), cintura = 0 })
+	glbAtual = { { arquivo = "boneco.glb", c = { (raiz * OFFSET * CFrame.Angles(0, math.rad(90), 0)):GetComponents() }, escala = ESCALA } }
+end)
+-- Mira do revólver: alvo na frente e à direita, e na frente um pouco acima.
+local revolver = Itens.POR_ID[Itens.PADRAO.arma]
+for nome, alvo in { mira_direita = Vector3.new(6, 1.5, -9), mira_frente = Vector3.new(-1.5, 2.5, -9) } do
+	vista(nome, Vector3.new(-9, 3.2, -1), Vector3.new(0.5, 1.4, -4), function(lista)
+		local q = Poses.quadro("tiro", 0.09)
+		personagem(lista, raiz, { D = q.D, cintura = 0, alvo = alvo }, revolver)
+		caixa(lista, Vector3.new(1.2, 1.2, 1.2), CFrame.new(alvo), RGB(230, 60, 60), "Ball")
+	end)
+end
 fs.writeDir(saida)
 for nome, v in vistas do
 	fs.writeFile(saida .. "/" .. nome .. ".json", serde.encode("json", v))

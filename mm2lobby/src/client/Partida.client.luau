@@ -3,6 +3,7 @@
 -- tiro, golpe animado, moedas girando, avisos de eliminado e do revólver caído e a tela de resultado. Quem decide
 -- tudo é o servidor (services/Partida); aqui só se manda a mira e se desenha.
 local CollectionService = game:GetService("CollectionService")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -123,7 +124,6 @@ lancar.Visible = false
 -- =====================================================================================================
 -- Armas: golpe, lançamento e tiro (a mira vai para o servidor, que confere tudo)
 -- =====================================================================================================
-local mouse = player:GetMouse()
 local camera = workspace.CurrentCamera
 local recargas = {}
 local function pronto(nome: string, espera: number): boolean
@@ -140,7 +140,7 @@ local function armaNaMao(tipo: string): Tool?
 	return if t and t:GetAttribute("Arma") == tipo then t else nil
 end
 
--- Golpe, faca lançada, tranco do tiro e o Bob: poses em Shared/Modules/Poses (todo cliente desenha para todos).
+-- Golpe, faca lançada, mira e tranco do tiro e o Bob: poses em Shared/Modules/Poses (todo cliente desenha para todos).
 local function personagemDe(userId: any): Model?
 	local outro = if type(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
 	return outro and outro.Character or nil
@@ -154,6 +154,199 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 end)
 
+-- Definidos mais abaixo: o rastro do tiro, a cenoura voando e o aperto no Bob.
+local desenharRastro: (Vector3, Vector3) -> ()
+local soltarCenoura: (Vector3, Vector3, Model?) -> ()
+local apertarBoneco: (Model?) -> ()
+
+-- =====================================================================================================
+-- Mira: o ponto do mundo sob o dedo (celular) ou sob o mouse (PC), com uma ajuda que gruda em quem está perto
+-- do dedo. Antes era mouse.Hit, que no celular fica preso no último toque (às vezes o do analógico) e mandava o
+-- tiro e a cenoura para o lugar errado. Pontos de tela aqui são pixels do viewport (com a barra de cima).
+-- =====================================================================================================
+local AJUDA = 0.085 -- raio da ajuda de mira na tela, em fração da altura
+local ultimoToque: { pos: Vector2, t: number }? = nil
+local toquesAbertos = {}
+local ultimoDisparo = 0
+
+local function emViewport(posicao: Vector3): Vector2
+	local inset = GuiService:GetGuiInset()
+	return Vector2.new(posicao.X + inset.X, posicao.Y + inset.Y)
+end
+local function centroDaTela(): Vector2
+	local v = camera.ViewportSize
+	return Vector2.new(v.X / 2, v.Y / 2)
+end
+local function telaDaMira(): Vector2
+	local tipo = UserInputService:GetLastInputType()
+	if tipo == Enum.UserInputType.Touch then
+		if ultimoToque and os.clock() - ultimoToque.t < 2 then
+			return ultimoToque.pos
+		end
+		return centroDaTela()
+	end
+	if UserInputService.MouseEnabled and not string.find(tipo.Name, "Gamepad") then
+		return UserInputService:GetMouseLocation()
+	end
+	return centroDaTela()
+end
+local function semMim(): RaycastParams
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { player.Character }
+	return params
+end
+-- Ponto do mundo sob um ponto da tela e, se houver, o jogador mirado.
+local function mirarEm(tela: Vector2): (Vector3, Player?)
+	local raio = camera:ViewportPointToRay(tela.X, tela.Y)
+	local params = semMim()
+	-- Ajuda: o peito mais perto do dedo (dentro do raio) e à vista da câmera vira o alvo.
+	local melhor, melhorDist, melhorPonto = nil, camera.ViewportSize.Y * AJUDA, nil
+	for _, outro in Players:GetPlayers() do
+		local oc = outro.Character
+		local h = oc and oc:FindFirstChildOfClass("Humanoid")
+		local peito = oc and (oc:FindFirstChild("UpperTorso") or oc:FindFirstChild("Torso") or oc:FindFirstChild("HumanoidRootPart"))
+		if outro ~= player and oc and h and h.Health > 0 and peito and peito:IsA("BasePart") then
+			local p, naTela = camera:WorldToViewportPoint(peito.Position)
+			local dist = (Vector2.new(p.X, p.Y) - tela).Magnitude
+			if naTela and p.Z > 0 and dist < melhorDist then
+				local visto = workspace:Raycast(raio.Origin, peito.Position - raio.Origin, params)
+				if visto and visto.Instance:IsDescendantOf(oc) then
+					melhor, melhorDist, melhorPonto = outro, dist, peito.Position
+				end
+			end
+		end
+	end
+	if melhor and melhorPonto then
+		return melhorPonto, melhor
+	end
+	-- Ninguém perto do dedo: o primeiro ponto visível no raio (paredes invisíveis não contam).
+	local ignorar: { Instance } = { player.Character :: Instance }
+	local origem, direcao = raio.Origin, raio.Direction * 1000
+	for _ = 1, 8 do
+		local r = workspace:Raycast(origem, direcao, params)
+		if not r then
+			break
+		end
+		if r.Instance.Transparency < 0.95 then
+			local modelo = r.Instance:FindFirstAncestorOfClass("Model")
+			return r.Position, if modelo then Players:GetPlayerFromCharacter(modelo) else nil
+		end
+		table.insert(ignorar, r.Instance)
+		params.FilterDescendantsInstances = ignorar
+	end
+	return origem + direcao, nil
+end
+-- Vira o corpo para o alvo na hora do tiro (como no jogo de mistério clássico).
+local function virarPara(ponto: Vector3)
+	local c = player.Character
+	local raiz = c and c:FindFirstChild("HumanoidRootPart")
+	local h = c and c:FindFirstChildOfClass("Humanoid")
+	if not raiz or not raiz:IsA("BasePart") or not h or h.Sit or h.PlatformStand then
+		return
+	end
+	local plano = Vector3.new(ponto.X - raiz.Position.X, 0, ponto.Z - raiz.Position.Z)
+	if plano.Magnitude > 0.5 then
+		raiz.CFrame = CFrame.lookAt(raiz.Position, raiz.Position + plano)
+	end
+end
+
+-- Usa a arma na mão: faca golpeia, revólver atira no ponto da tela, Bob cospe o nariz no ponto da tela.
+local function disparar(tela: Vector2?, qual: Tool?)
+	local c = player.Character
+	local tool = if qual and c and qual.Parent == c then qual else c and c:FindFirstChildOfClass("Tool")
+	if not c or not tool then
+		return
+	end
+	local especial, tipo = tool:GetAttribute("Especial"), tool:GetAttribute("Arma")
+	if especial ~= "boneco" and tipo ~= "faca" and tipo ~= "arma" then
+		return
+	end
+	if os.clock() - ultimoDisparo < 0.2 then
+		return
+	end
+	ultimoDisparo = os.clock()
+	local mira = tela or telaDaMira()
+	if especial == "boneco" then
+		if player:GetAttribute("NaPartida") or not pronto("boneco", E.recargaBoneco) then
+			return
+		end
+		local ponto = mirarEm(mira)
+		virarPara(ponto)
+		Poses.tocar(c, "boneco")
+		apertarBoneco(c)
+		-- A cenoura sai na hora para quem atirou; os outros a veem pelo aviso do servidor.
+		local raiz = c:FindFirstChild("HumanoidRootPart")
+		local ponta = raiz and raiz:FindFirstChild("NarizPonta")
+		if raiz and raiz:IsA("BasePart") and ponta and ponta:IsA("Attachment") then
+			local de = ponta.WorldPosition
+			local dir = ponto - de
+			dir = if dir.Magnitude > 1 then dir.Unit else raiz.CFrame.LookVector
+			soltarCenoura(de, dir * E.velocidadeCenoura, c)
+		end
+		acao:FireServer("boneco", ponto)
+	elseif tipo == "faca" then
+		if pronto("golpe", P.recargaGolpe) then
+			Poses.tocar(c, "golpe")
+			acao:FireServer("facaGolpe")
+		end
+	elseif tipo == "arma" then
+		if not pronto("tiro", P.recargaTiro) then
+			Motion.Float(canto, "Recarregando…", C.pergaminho)
+			return
+		end
+		local ponto, alvo = mirarEm(mira)
+		virarPara(ponto)
+		Poses.tocar(c, "tiro", ponto)
+		-- Rastro na hora (o mesmo raio que o servidor faz: da cabeça até o ponto).
+		local cabeca = c:FindFirstChild("Head")
+		if cabeca and cabeca:IsA("BasePart") then
+			local dir = ponto - cabeca.Position
+			if dir.Magnitude > 0.5 then
+				local r = workspace:Raycast(cabeca.Position, dir.Unit * P.alcanceTiro, semMim())
+				local ate = if r then r.Position else cabeca.Position + dir.Unit * P.alcanceTiro
+				local cano = tool:FindFirstChild("Boca", true) or tool:FindFirstChild("Cano", true)
+				desenharRastro(if cano and cano:IsA("BasePart") then cano.Position else cabeca.Position, ate)
+			end
+		end
+		acao:FireServer("tiro", ponto, if alvo then alvo.UserId else nil)
+	end
+end
+
+-- Toque curto e parado no mundo = usar a arma ali (arrastar é mexer a câmera; o analógico é interface).
+UserInputService.InputBegan:Connect(function(entrada, ocupado)
+	if entrada.UserInputType == Enum.UserInputType.Touch and not ocupado then
+		local pos = emViewport(entrada.Position)
+		toquesAbertos[entrada] = { pos = pos, t = os.clock() }
+		ultimoToque = { pos = pos, t = os.clock() }
+	end
+end)
+UserInputService.InputEnded:Connect(function(entrada)
+	local info = toquesAbertos[entrada]
+	if not info then
+		return
+	end
+	toquesAbertos[entrada] = nil
+	local fim = emViewport(entrada.Position)
+	if os.clock() - info.t <= 0.3 and (fim - info.pos).Magnitude <= 24 then
+		disparar(fim)
+	end
+end)
+-- Tool.Activated: no PC atira na hora (mouse); no celular o toque acima já atirou com a posição exata do dedo, e
+-- isto só atira se o toque não chegou (reserva).
+local function aoAtivar(tool: Tool)
+	if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then
+		local pedido = os.clock()
+		task.delay(0.35, function()
+			if ultimoDisparo < pedido - 0.3 then
+				disparar(nil, tool)
+			end
+		end)
+		return
+	end
+	disparar(nil, tool)
+end
+
 local function lancarFaca()
 	if not armaNaMao("faca") then
 		Motion.Play(sons, "Refus")
@@ -165,13 +358,15 @@ local function lancarFaca()
 	end
 	local c = player.Character
 	local cabeca = c and c:FindFirstChild("Head")
-	local direcao
-	if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then
-		direcao = camera.CFrame.LookVector
-	elseif cabeca then
-		direcao = (mouse.Hit.Position - cabeca.Position)
+	if not cabeca or not cabeca:IsA("BasePart") then
+		return
 	end
-	if direcao and direcao.Magnitude > 0.1 then
+	-- Celular (botão): para onde a câmera olha; PC: para o mouse. Com a mesma ajuda de mira do revólver.
+	local tela = if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then centroDaTela() else telaDaMira()
+	local ponto = mirarEm(tela)
+	local direcao = ponto - cabeca.Position
+	if direcao.Magnitude > 0.1 then
+		virarPara(ponto)
 		Poses.tocar(c, "lancar")
 		acao:FireServer("facaLancar", direcao.Unit)
 		-- Recarga no botão: escurece e volta.
@@ -197,11 +392,7 @@ local function ligarFerramenta(tool: Instance)
 		-- Bob Místico: tocar atira o nariz de cenoura para onde o dedo/mouse aponta.
 		ligadas[tool] = true
 		tool.Activated:Connect(function()
-			if player:GetAttribute("NaPartida") or not pronto("boneco", E.recargaBoneco) then
-				return
-			end
-			Poses.tocar(player.Character, "boneco")
-			acao:FireServer("boneco", mouse.Hit.Position)
+			aoAtivar(tool)
 		end)
 		return
 	end
@@ -211,19 +402,7 @@ local function ligarFerramenta(tool: Instance)
 	ligadas[tool] = true
 	local tipo = tool:GetAttribute("Arma")
 	tool.Activated:Connect(function()
-		if tipo == "faca" then
-			if pronto("golpe", P.recargaGolpe) then
-				Poses.tocar(player.Character, "golpe")
-				acao:FireServer("facaGolpe")
-			end
-		elseif tipo == "arma" then
-			if pronto("tiro", P.recargaTiro) then
-				Poses.tocar(player.Character, "tiro")
-				acao:FireServer("tiro", mouse.Hit.Position)
-			else
-				Motion.Float(canto, "Recarregando…", C.pergaminho)
-			end
-		end
+		aoAtivar(tool)
 	end)
 	tool.Equipped:Connect(function()
 		lancar.Visible = tipo == "faca"
@@ -285,6 +464,7 @@ local function rastro(de: Vector3, ate: Vector3)
 		clarao:Destroy()
 	end)
 end
+desenharRastro = rastro
 
 -- =====================================================================================================
 -- Avisos do servidor
@@ -313,12 +493,13 @@ function tratar.eliminado(d)
 	cartao("FIM PARA VOCÊ", "Eliminado", C.vinhoClaro, texto, 3.2, true)
 end
 function tratar.tiro(d)
+	if d.quem == player.UserId then
+		return -- quem atirou já viu o rastro e a pose na hora
+	end
 	if typeof(d.de) == "Vector3" and typeof(d.ate) == "Vector3" then
 		rastro(d.de, d.ate)
 	end
-	if d.quem ~= player.UserId then
-		Poses.tocar(personagemDe(d.quem), "tiro")
-	end
+	Poses.tocar(personagemDe(d.quem), "tiro", if typeof(d.ate) == "Vector3" then d.ate else nil)
 end
 function tratar.golpe(d)
 	if d.quem ~= player.UserId then
@@ -334,33 +515,156 @@ end
 -- =====================================================================================================
 -- Bob Místico: o tranco de quem atira, a neve espirrando e o tombo de quem leva a cenoura
 -- =====================================================================================================
-function tratar.bonecoTiro(d)
-	if d.quem ~= player.UserId then
-		Poses.tocar(personagemDe(d.quem), "boneco")
-	end
-end
-function tratar.neve(d)
-	if typeof(d.onde) ~= "Vector3" then
-		return
-	end
-	local normal = if typeof(d.normal) == "Vector3" then d.normal else Vector3.yAxis
-	for i = 1, 14 do
+-- Neve espirrando num ponto (onde a cenoura bate).
+local function neveEm(onde: Vector3, normal: Vector3)
+	for i = 1, 16 do
 		local floco = Instance.new("Part")
 		floco.Name = "Neve"
 		floco.Shape = Enum.PartType.Ball
-		local t = 0.18 + math.random() * 0.3
+		local t = 0.18 + math.random() * 0.32
 		floco.Size = Vector3.new(t, t, t)
 		floco.Anchored, floco.CanCollide, floco.CanQuery, floco.CanTouch, floco.CastShadow = true, false, false, false, false
 		floco.Material = Enum.Material.SmoothPlastic
 		floco.Color = if i % 4 == 0 then RGB(214, 226, 240) else RGB(246, 249, 255)
-		floco.CFrame = CFrame.new(d.onde)
+		floco.CFrame = CFrame.new(onde)
 		floco.Parent = workspace
 		local espalha = (normal + Vector3.new(math.random() - 0.5, math.random() * 0.8, math.random() - 0.5) * 1.6).Unit * (1.5 + math.random() * 2.5)
 		TweenService:Create(floco, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{ CFrame = CFrame.new(d.onde + espalha), Size = Vector3.new(0.05, 0.05, 0.05), Transparency = 0.6 }):Play()
+			{ CFrame = CFrame.new(onde + espalha), Size = Vector3.new(0.05, 0.05, 0.05), Transparency = 0.6 }):Play()
 		task.delay(0.6, function()
 			floco:Destroy()
 		end)
+	end
+end
+local function somEm(id: number, onde: Vector3, volume: number, alcance: number)
+	local ponto = Instance.new("Part")
+	ponto.Name = "SomCenoura"
+	ponto.Anchored, ponto.CanCollide, ponto.CanQuery, ponto.CanTouch = true, false, false, false
+	ponto.Transparency = 1
+	ponto.Size = Vector3.new(0.2, 0.2, 0.2)
+	ponto.CFrame = CFrame.new(onde)
+	ponto.Parent = workspace
+	local som = Instance.new("Sound")
+	som.SoundId = "rbxassetid://" .. id
+	som.Volume = volume
+	som.RollOffMode = Enum.RollOffMode.InverseTapered
+	som.RollOffMinDistance = 8
+	som.RollOffMaxDistance = alcance
+	som.Parent = ponto
+	som:Play()
+	task.delay(3, function()
+		ponto:Destroy()
+	end)
+end
+
+-- O Bob é espremido pelos braços: afina dos lados, estica para cima e volta balançando (só a malha do GLB).
+local tamanhoBob = setmetatable({}, { __mode = "k" })
+apertarBoneco = function(personagem: Model?)
+	local bob = personagem and personagem:FindFirstChild("BobMistico")
+	local corpo = bob and bob:FindFirstChild("Corpo")
+	if not corpo or not corpo:IsA("MeshPart") then
+		return
+	end
+	local base = tamanhoBob[corpo] or corpo.Size
+	tamanhoBob[corpo] = base
+	TweenService:Create(corpo, TweenInfo.new(0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = base * Vector3.new(0.84, 1.14, 0.9) }):Play()
+	task.delay(0.08, function()
+		if corpo.Parent then
+			TweenService:Create(corpo, TweenInfo.new(0.55, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), { Size = base }):Play()
+		end
+	end)
+end
+
+-- A cenoura voa no próprio celular de cada um (lisa, sem esperar a rede), com rastro, queda e giro; bate, espirra
+-- neve, toca o som e fica espetada um pouco. Quem decide o acerto e o tombo é o servidor.
+soltarCenoura = function(de: Vector3, vel: Vector3, dono: Model?)
+	local escala = E.tamanhoCenoura
+	local cenoura = Modelos.cenoura(escala)
+	cenoura.Name = "CenouraVoando"
+	local centro = cenoura.PrimaryPart :: BasePart
+	for _, p in cenoura:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+			if p ~= centro then
+				p.Anchored = false
+				p.Massless = true
+				local solda = Instance.new("WeldConstraint")
+				solda.Part0 = centro
+				solda.Part1 = p
+				solda.Parent = p
+			end
+		end
+	end
+	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+	a0.Position, a1.Position = Vector3.new(0, 0.14 * escala, 0), Vector3.new(0, -0.14 * escala, 0)
+	a0.Parent, a1.Parent = centro, centro
+	local trilha = Instance.new("Trail")
+	trilha.Attachment0, trilha.Attachment1 = a0, a1
+	trilha.Lifetime = 0.22
+	trilha.Color = ColorSequence.new(RGB(255, 168, 86), RGB(255, 255, 255))
+	trilha.Transparency = NumberSequence.new(0.15, 1)
+	trilha.LightEmission = 0.4
+	trilha.FaceCamera = true
+	trilha.Parent = centro
+	centro.CFrame = CFrame.lookAt(de, de + vel)
+	cenoura.Parent = workspace
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = if dono then { dono, cenoura } else { cenoura }
+	local pos, v, percorrido, giro = de, vel, 0, 0
+	local conexao: RBXScriptConnection
+	conexao = RunService.RenderStepped:Connect(function(dt)
+		v += Vector3.new(0, -E.quedaCenoura * dt, 0)
+		local passo = v * dt
+		local r = workspace:Raycast(pos, passo, params)
+		if r then
+			conexao:Disconnect()
+			trilha.Enabled = false
+			centro.CFrame = CFrame.lookAt(r.Position, r.Position + v) * CFrame.new(0, 0, 0.15 * escala)
+			neveEm(r.Position, r.Normal)
+			local modelo = r.Instance:FindFirstAncestorOfClass("Model")
+			local gente = modelo ~= nil and modelo:FindFirstChildOfClass("Humanoid") ~= nil
+			somEm(if gente then Config.Sons.bonecoNeve else Config.Sons.bonecoChao, r.Position, if gente then 1 else 2, 60)
+			if gente and r.Instance:IsA("BasePart") then
+				-- Espetada em quem levou: vai junto com a pessoa.
+				centro.Anchored = false
+				centro.Massless = true
+				local solda = Instance.new("WeldConstraint")
+				solda.Part0 = r.Instance
+				solda.Part1 = centro
+				solda.Parent = centro
+			end
+			task.delay(if gente then 3 else 2.5, function()
+				cenoura:Destroy()
+			end)
+			return
+		end
+		pos += passo
+		percorrido += passo.Magnitude
+		giro += dt * 12
+		centro.CFrame = CFrame.lookAt(pos, pos + v) * CFrame.Angles(0, 0, giro)
+		if percorrido > E.alcanceCenoura then
+			conexao:Disconnect()
+			cenoura:Destroy()
+		end
+	end)
+end
+
+function tratar.bonecoTiro(d)
+	if d.quem == player.UserId then
+		return -- quem atirou já viu o aperto e a cenoura na hora
+	end
+	local outro = personagemDe(d.quem)
+	Poses.tocar(outro, "boneco")
+	apertarBoneco(outro)
+	if typeof(d.de) == "Vector3" and typeof(d.vel) == "Vector3" then
+		soltarCenoura(d.de, d.vel, outro)
+	end
+end
+function tratar.neve(d)
+	if typeof(d.onde) == "Vector3" then
+		neveEm(d.onde, if typeof(d.normal) == "Vector3" then d.normal else Vector3.yAxis)
 	end
 end
 function tratar.bonecoAcerto(d)

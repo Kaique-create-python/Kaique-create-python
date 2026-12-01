@@ -707,6 +707,71 @@ especial("Model", {
 		end
 	end,
 })
+-- Câmera de furo (pinhole): raio da tela para o mundo e do mundo para a tela, como no Roblox. "Viewport" conta a
+-- tela inteira; "Screen" desconta a barra de cima (GuiService:GetGuiInset).
+local INSET = 58
+local function projecao(cam)
+	local v = cam.ViewportSize
+	local tanY = math.tan(math.rad(cam.FieldOfView) / 2)
+	return v.X, v.Y, tanY, v.X / v.Y
+end
+local function raioViewport(cam, x, y)
+	local w, h, tanY, aspecto = projecao(cam)
+	local nx, ny = (x / w) * 2 - 1, 1 - (y / h) * 2
+	local dir = cam.CFrame:VectorToWorldSpace(roblox.Vector3.new(nx * tanY * aspecto, ny * tanY, -1).Unit)
+	return roblox.Ray.new(cam.CFrame.Position, dir)
+end
+local function pontoViewport(cam, pos)
+	local w, h, tanY, aspecto = projecao(cam)
+	local p = cam.CFrame:PointToObjectSpace(pos)
+	local fundo = -p.Z
+	if fundo <= 1e-6 then
+		return roblox.Vector3.new(0, 0, fundo), false
+	end
+	local sx, sy = (p.X / fundo) / (tanY * aspecto), (p.Y / fundo) / tanY
+	local x, y = (sx + 1) / 2 * w, (1 - sy) / 2 * h
+	return roblox.Vector3.new(x, y, fundo), x >= 0 and x <= w and y >= 0 and y <= h
+end
+especial("Camera", {
+	ViewportPointToRay = function(self, x, y)
+		return raioViewport(self, x, y)
+	end,
+	ScreenPointToRay = function(self, x, y)
+		return raioViewport(self, x, y + INSET)
+	end,
+	WorldToViewportPoint = function(self, pos)
+		return pontoViewport(self, pos)
+	end,
+	WorldToScreenPoint = function(self, pos)
+		local p, naTela = pontoViewport(self, pos)
+		return roblox.Vector3.new(p.X, p.Y - INSET, p.Z), naTela
+	end,
+})
+especial("GuiService", {
+	GetGuiInset = function()
+		return roblox.Vector2.new(0, INSET), roblox.Vector2.new(0, 0)
+	end,
+})
+-- Entrada de mentira: o teste escolhe o tipo da última entrada e onde está o mouse (pixels do viewport).
+especial("UserInputService", {
+	GetMouseLocation = function(self)
+		local d = rawget(self, INTERNO)
+		if d.mouseTela then
+			return d.mouseTela
+		end
+		local v = Mundo.camera.ViewportSize
+		return roblox.Vector2.new(v.X / 2, v.Y / 2)
+	end,
+	GetLastInputType = function(self)
+		return rawget(self, INTERNO).ultimaEntrada or Enum.UserInputType.MouseButton1
+	end,
+})
+function Mundo.entrada(tipo, mouseTela)
+	local uis = Mundo.servico("UserInputService")
+	local d = rawget(uis, INTERNO)
+	d.ultimaEntrada, d.mouseTela = tipo, mouseTela
+end
+
 especial("Player", {
 	Kick = function(self, msg)
 		rawget(self, INTERNO).expulso = msg or ""

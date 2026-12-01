@@ -10,7 +10,7 @@ local serde = require("@lune/serde")
 local Mundo = require("./mundo")
 local Exportador = require("../ui_preview/exportador")(roblox)
 
-local Vector3, CFrame = roblox.Vector3, roblox.CFrame
+local Vector3, CFrame, Vector2, Enum = roblox.Vector3, roblox.CFrame, roblox.Vector2, roblox.Enum
 local novo = Mundo.novo
 local jogo = Mundo.jogo
 local Players = jogo:GetService("Players")
@@ -422,21 +422,76 @@ avisar("moedaPartida", { saco = 3, max = 40 })
 Mundo.avancar(0.2)
 confere(texto(achar(hudPartida, "Canto/Saco/Texte")) == "3 / 40", "o saco conta as moedas")
 foto("sim_partida_papel")
--- Revólver na mão: atira para onde o mouse aponta, com recarga.
+-- Revólver na mão: atira no ponto da tela (mouse no PC, dedo no celular), com recarga e ajuda de mira.
+local paredeAlvo = novo("Part", Mundo.workspace)
+paredeAlvo.Name = "ParedeAlvo"
+paredeAlvo.Anchored = true
+paredeAlvo.Size = Vector3.new(80, 40, 1)
+paredeAlvo.CFrame = CFrame.new(0, 5, -60)
+Mundo.camera.CFrame = CFrame.lookAt(Vector3.new(0, 5, 20), Vector3.new(0, 5, -60))
+local uis = Mundo.servico("UserInputService")
+local function perto(a: any, b: Vector3, folga: number): boolean
+	return typeof(a) == "Vector3" and (a - b).Magnitude <= folga
+end
 local revolver = novo("Tool", mochila)
 revolver.Name = "Revólver"
 revolver:SetAttribute("Arma", "arma")
 Mundo.avancar(0.1)
 revolver.Parent = personagem
 revolver.Equipped:Fire()
-eu:GetMouse().Hit = CFrame.new(10, 3, -20)
+local centroTela = Vector2.new(Mundo.camera.ViewportSize.X / 2, Mundo.camera.ViewportSize.Y / 2)
+Mundo.entrada(Enum.UserInputType.MouseButton1, centroTela)
 table.clear(Mundo.pedidos)
 revolver.Activated:Fire()
 Mundo.avancar(0.1)
-confere(pediu("tiro", Vector3.new(10, 3, -20)), "o tiro manda a mira para o servidor")
+local tiro1 = ultimo("tiro")
+confere(tiro1 and perto(tiro1[2], Vector3.new(0, 5, -59.5), 0.6), "no PC o tiro vai para o ponto sob o mouse")
+confere(Mundo.workspace:FindFirstChild("Rastro") ~= nil, "o rastro sai na hora para quem atirou")
+confere(ombros[1].Transform ~= CFrame.identity, "o braço direito aponta para o alvo")
 revolver.Activated:Fire()
 Mundo.avancar(0.1)
 confere(#Mundo.pedidos == 1, "o revólver respeita a recarga")
+-- Celular: o toque curto no mundo atira exatamente onde o dedo tocou (e o Activated do mesmo toque não repete).
+Mundo.avancar(3)
+local function tocar(viewport: Vector2)
+	local inset = Vector2.new(0, 58)
+	local gui = viewport - inset
+	local toque = { UserInputType = Enum.UserInputType.Touch, Position = Vector3.new(gui.X, gui.Y, 0) }
+	Mundo.entrada(Enum.UserInputType.Touch, nil)
+	uis.InputBegan:Fire(toque, false)
+	Mundo.avancar(0.08)
+	uis.InputEnded:Fire(toque, false)
+end
+table.clear(Mundo.pedidos)
+local pontoTela = Vector2.new(centroTela.X + 220, centroTela.Y - 60)
+tocar(pontoTela)
+revolver.Activated:Fire()
+Mundo.avancar(0.6)
+local tiro2 = ultimo("tiro")
+local raioToque = Mundo.camera:ViewportPointToRay(pontoTela.X, pontoTela.Y)
+local tEsperado = (-59.5 - raioToque.Origin.Z) / raioToque.Direction.Z
+local esperado = raioToque.Origin + raioToque.Direction * tEsperado
+confere(tiro2 and perto(tiro2[2], esperado, 0.6), "no celular o tiro vai para onde o dedo tocou")
+confere(#Mundo.pedidos == 1, "o toque e o Activated do mesmo toque atiram uma vez só")
+-- Ajuda de mira: tocar perto da Júlia gruda no peito dela e avisa o servidor em quem mirou.
+local juliaChar = novo("Model", Mundo.workspace)
+juliaChar.Name = "JuliaPersonagem"
+novo("Humanoid", juliaChar)
+local peitoJulia = novo("Part", juliaChar)
+peitoJulia.Name = "UpperTorso"
+peitoJulia.Size = Vector3.new(2, 2, 1)
+peitoJulia.CFrame = CFrame.new(-12, 4, -30)
+Players:GetPlayerByUserId(222).Character = juliaChar
+Mundo.avancar(3)
+table.clear(Mundo.pedidos)
+local telaJulia = Mundo.camera:WorldToViewportPoint(peitoJulia.Position)
+tocar(Vector2.new(telaJulia.X + 14, telaJulia.Y - 10))
+Mundo.avancar(0.1)
+local tiro3 = ultimo("tiro")
+confere(tiro3 and perto(tiro3[2], peitoJulia.Position, 0.01) and tiro3[3] == 222, "a ajuda de mira gruda em quem está perto do dedo")
+Players:GetPlayerByUserId(222).Character = nil
+juliaChar:Destroy()
+Mundo.entrada(Enum.UserInputType.MouseButton1, centroTela)
 avisar("tiro", { de = Vector3.new(0, 4, 0), ate = Vector3.new(10, 3, -20), quem = 222 })
 Mundo.avancar(0.05)
 confere(Mundo.workspace:FindFirstChild("Rastro") ~= nil, "o rastro do tiro aparece")
@@ -521,16 +576,46 @@ local bob = novo("Tool", mochila)
 bob.Name = "Bob Místico"
 bob:SetAttribute("Especial", "boneco")
 Mundo.avancar(0.1)
+for _, t in personagem:GetChildren() do
+	if t:IsA("Tool") then
+		t.Parent = mochila
+	end
+end
 bob.Parent = personagem
 bob.Equipped:Fire()
-eu:GetMouse().Hit = CFrame.new(4, 3, -30)
+-- O servidor monta o Bob (malha "Corpo") e a ponta do nariz na raiz.
+local bobMontado = novo("Model", personagem)
+bobMontado.Name = "BobMistico"
+local corpoBob = novo("MeshPart", bobMontado)
+corpoBob.Name = "Corpo"
+corpoBob.Size = Vector3.new(2, 3.1, 2)
+corpoBob.CanQuery = false
+corpoBob.CFrame = CFrame.new(0, 3.9, -1.15)
+local nariz = novo("Attachment", raiz)
+nariz.Name = "NarizPonta"
+nariz.Position = Vector3.new(0, 1.2, -2.2)
+Mundo.avancar(1)
+Mundo.entrada(Enum.UserInputType.MouseButton1, centroTela)
 table.clear(Mundo.pedidos)
 bob.Activated:Fire()
-Mundo.avancar(0.1)
-confere(pediu("boneco", Vector3.new(4, 3, -30)), "tocar com o Bob manda a mira")
+Mundo.avancar(0.05)
+local tiroBob = ultimo("boneco")
+confere(tiroBob and perto(tiroBob[2], Vector3.new(0, 5, -59.5), 0.6), "tocar com o Bob manda a mira")
+confere(corpoBob.Size.Y > 3.2 and corpoBob.Size.X < 1.95, "o Bob é espremido quando atira")
+confere(Mundo.workspace:FindFirstChild("CenouraVoando") ~= nil, "a cenoura sai voando na hora")
 bob.Activated:Fire()
 Mundo.avancar(0.1)
 confere(#Mundo.pedidos == 1, "o Bob respeita a recarga")
+Mundo.avancar(1.1)
+confere(math.abs(corpoBob.Size.Y - 3.1) < 0.02, "o Bob volta ao tamanho")
+confere(Mundo.workspace:FindFirstChild("Neve") ~= nil or Mundo.workspace:FindFirstChild("SomCenoura") ~= nil, "a cenoura bate na parede e espirra neve")
+Mundo.avancar(3)
+confere(Mundo.workspace:FindFirstChild("CenouraVoando") == nil, "a cenoura some depois")
+-- A cenoura de outra pessoa também aparece voando aqui.
+avisar("bonecoTiro", { quem = 222, de = Vector3.new(10, 4, -10), vel = Vector3.new(0, 0, -72) })
+Mundo.avancar(0.05)
+confere(Mundo.workspace:FindFirstChild("CenouraVoando") ~= nil, "vê a cenoura dos outros voando")
+Mundo.avancar(3.5)
 avisar("neve", { onde = Vector3.new(4, 3, -30), normal = Vector3.new(0, 0, 1) })
 Mundo.avancar(0.05)
 confere(Mundo.workspace:FindFirstChild("Neve") ~= nil, "a neve espirra no acerto")

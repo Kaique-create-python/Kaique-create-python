@@ -401,7 +401,7 @@ function Partida.iniciar(ctx)
 		table.insert(e.conexoes, conexao)
 	end)
 
-	ctx.registrar("tiro", function(player: Player, alvo: any)
+	ctx.registrar("tiro", function(player: Player, alvo: any, alvoId: any)
 		local e = estado
 		if not e or e.acabou or not e.vivo[player] or typeof(alvo) ~= "Vector3" then
 			return
@@ -423,7 +423,25 @@ function Partida.iniciar(ctx)
 			return
 		end
 		direcao = direcao.Unit * P.alcanceTiro
-		local r = workspace:Raycast(origem, direcao, filtro(e, { player.Character :: Instance }))
+		local r: any = workspace:Raycast(origem, direcao, filtro(e, { player.Character :: Instance }))
+		-- Ajuda de mira: o cliente diz em quem mirou. Aqui a pessoa aparece um pouco atrasada (rede), então o tiro
+		-- conta nela se ela está perto da linha do tiro e à vista da cabeça de quem atirou (nada no caminho).
+		if type(alvoId) == "number" then
+			local outro = Players:GetPlayerByUserId(alvoId)
+			local rOutro = if outro and outro ~= player and e.vivo[outro] then raizDe(outro) else nil
+			if outro and rOutro then
+				local paraEle = rOutro.Position - origem
+				local frente = paraEle:Dot(direcao.Unit)
+				local lateral = (paraEle - direcao.Unit * frente).Magnitude
+				local antes = if r then (r.Position - origem).Magnitude else math.huge
+				if frente > 0 and frente < P.alcanceTiro and lateral <= P.ajudaMira and paraEle.Magnitude <= antes + 4 then
+					local bloqueio = workspace:Raycast(origem, paraEle, filtro(e, { player.Character :: Instance, outro.Character :: Instance }))
+					if not bloqueio then
+						r = { Instance = rOutro, Position = rOutro.Position }
+					end
+				end
+			end
+		end
 		local fimTiro = if r then r.Position else origem + direcao
 		local cano = tool:FindFirstChild("Boca", true) or tool:FindFirstChild("Cano", true)
 		local de = if cano and cano:IsA("BasePart") then cano.Position else origem

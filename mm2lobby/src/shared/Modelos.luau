@@ -940,22 +940,25 @@ function Modelos.boneco(): Model
 end
 
 -- A cenoura que o Bob atira (aponta para -Z), um pouco maior que o nariz para dar para ver voando.
-function Modelos.cenoura(): Model
+-- Nariz de cenoura que o Bob atira (aponta para -Z, raiz "Centro"). escala 1 = o tamanho do nariz no boneco.
+function Modelos.cenoura(escala: number?): Model
+	local s = escala or 1
 	local modelo, k = modeloVazio("Cenoura")
 	local LARANJA = Color3.fromRGB(238, 118, 34)
 	local partes = { { 0.24, 0.2 }, { 0.19, 0.2 }, { 0.13, 0.18 }, { 0.08, 0.14 } }
 	local z = 0.36
 	for _, t in partes do
-		k.cil("Cenoura", t[2], t[1], CF(0, 0, z - t[2] / 2) * CFrame.Angles(0, R(90), 0), LARANJA, Enum.Material.SmoothPlastic)
+		k.cil("Cenoura", t[2] * s, t[1] * s, CF(0, 0, (z - t[2] / 2) * s) * CFrame.Angles(0, R(90), 0), LARANJA, Enum.Material.SmoothPlastic)
 		z -= t[2]
 	end
-	k.bola("Cenoura", 0.07, CF(0, 0, z), LARANJA, Enum.Material.SmoothPlastic)
+	k.bola("Cenoura", 0.07 * s, CF(0, 0, z * s), LARANJA, Enum.Material.SmoothPlastic)
 	for _, zz in { 0.2, 0.0, -0.18 } do
-		k.cil("Sulco", 0.02, 0.24 - (0.36 - zz) * 0.22, CF(0, 0, zz) * CFrame.Angles(0, R(90), 0), Color3.fromRGB(196, 90, 22), Enum.Material.SmoothPlastic)
+		k.cil("Sulco", 0.02 * s, (0.24 - (0.36 - zz) * 0.22) * s, CF(0, 0, zz * s) * CFrame.Angles(0, R(90), 0), Color3.fromRGB(196, 90, 22),
+			Enum.Material.SmoothPlastic)
 	end
 	for i = 0, 2 do
-		k.bloco("Rama", V3(0.05, 0.05, 0.3), CF(0, 0, 0.42) * CFrame.Angles(R(-30 + i * 30), 0, 0) * CF(0, 0, 0.12), Color3.fromRGB(96, 156, 52),
-			Enum.Material.SmoothPlastic)
+		k.bloco("Rama", V3(0.05, 0.05, 0.3) * s, CF(0, 0, 0.42 * s) * CFrame.Angles(R(-30 + i * 30), 0, 0) * CF(0, 0, 0.12 * s),
+			Color3.fromRGB(96, 156, 52), Enum.Material.SmoothPlastic)
 	end
 	return modelo
 end

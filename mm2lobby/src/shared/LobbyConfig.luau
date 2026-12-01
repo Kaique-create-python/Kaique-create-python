@@ -49,6 +49,7 @@ local LobbyConfig = {
 	Partida = {
 		duracao = 600, duracaoTreino = 75, maxMoedas = 40, moedasNoMapa = 22, moedaIntervalo = 1.6,
 		recargaGolpe = 0.9, recargaLancar = 3.5, recargaTiro = 2.6, alcanceGolpe = 5.5, velocidadeFaca = 120, alcanceFaca = 220, alcanceTiro = 320,
+		ajudaMira = 5,
 		premioVitoria = 20, premioXerife = 30,
 		mapas = { "Vilarejo", "Vilarejo", "Vilarejo" },
 		iluminacao = {
@@ -85,7 +86,9 @@ local LobbyConfig = {
 	-- no peito; tocar atira o nariz de cenoura, que derruba quem acertar (sem dano, só no lobby).
 	Especiais = {
 		modeloBoneco = 123672057912884, alturaBoneco = 3.1, posicaoBoneco = { 0, 0.9, -1.15 },
-		recargaBoneco = 0.7, velocidadeCenoura = 95, quedaCenoura = 28, alcanceCenoura = 260, empurrao = 58, pulo = 34, tombo = 1.2,
+		-- A cenoura voa no celular de cada um: maior que o nariz (tamanhoCenoura) e mais lenta para dar para ver.
+		recargaBoneco = 0.7, velocidadeCenoura = 72, quedaCenoura = 24, alcanceCenoura = 240, tamanhoCenoura = 2.2, empurrao = 58, pulo = 34,
+		tombo = 1.2,
 	},
 }
 

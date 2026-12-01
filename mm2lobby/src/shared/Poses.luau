@@ -1,7 +1,9 @@
 --!nonstrict
--- Poses feitas à mão por cima das animações do Roblox (no cliente): golpe de faca, faca lançada, tranco do revólver,
--- tiro do boneco de neve e o jeito de carregar o boneco (os dois braços em volta dele, como no desenho).
+-- Poses feitas à mão por cima das animações do Roblox (no cliente): golpe de faca, faca lançada, mira e tranco do
+-- revólver, o aperto no boneco de neve e o jeito de carregar o boneco (os dois braços em volta dele, como no desenho).
 -- Motor6D.Transform não replica, então cada cliente desenha para todos os personagens e todo mundo vê igual.
+-- O Animator reescreve Transform a cada quadro antes do RunService.Stepped; por isso as poses são escritas no Stepped
+-- (escritas no RenderStepped, a animação apagava tudo e nada aparecia). Funciona em R15 (ombro, cotovelo e cintura) e R6.
 -- Ângulos em graus, no espaço do tronco: frente = levanta o braço para a frente, lado = abre (+) ou fecha (-),
 -- giro = torce o braço, cotovelo = dobra o antebraço para a frente. O braço esquerdo é o espelho do direito.
 local Poses = {}
@@ -35,22 +37,28 @@ Poses.ACOES = {
 			{ t = 0.5, D = ZERO, cintura = 0, peso = 0 },
 		},
 	},
+	-- Tiro: o braço direito estica e aponta para o alvo (peso = quanto aponta); D é o tranco somado por cima.
 	tiro = {
-		duracao = 0.24,
-		aditivo = true,
+		duracao = 0.6,
+		apontar = true,
 		chaves = {
-			{ t = 0, D = ZERO, cintura = 0, peso = 1 },
-			{ t = 0.04, D = b(24, 0, 0, 18), cintura = 3, peso = 1 },
-			{ t = 0.24, D = ZERO, cintura = 0, peso = 1 },
+			{ t = 0, D = ZERO, cintura = 0, peso = 0 },
+			{ t = 0.05, D = ZERO, cintura = 0, peso = 1 },
+			{ t = 0.09, D = b(16, 0, 0, 0), cintura = 0, peso = 1 },
+			{ t = 0.22, D = ZERO, cintura = 0, peso = 1 },
+			{ t = 0.45, D = ZERO, cintura = 0, peso = 1 },
+			{ t = 0.6, D = ZERO, cintura = 0, peso = 0 },
 		},
 	},
+	-- Aperto no Bob: os dois braços espremem o boneco para dentro (e ele cospe o nariz).
 	boneco = {
-		duracao = 0.3,
+		duracao = 0.42,
 		aditivo = true,
 		chaves = {
 			{ t = 0, D = ZERO, E = ZERO, cintura = 0, peso = 1 },
-			{ t = 0.05, D = b(14, 0, 0, -12), E = b(14, 0, 0, -12), cintura = 0, peso = 1 },
-			{ t = 0.3, D = ZERO, E = ZERO, cintura = 0, peso = 1 },
+			{ t = 0.06, D = b(6, -16, 0, 22), E = b(6, -16, 0, 22), cintura = 0, peso = 1 },
+			{ t = 0.14, D = b(4, -10, 0, 14), E = b(4, -10, 0, 14), cintura = 0, peso = 1 },
+			{ t = 0.42, D = ZERO, E = ZERO, cintura = 0, peso = 1 },
 		},
 	},
 }
@@ -84,7 +92,7 @@ function Poses.quadro(nome: string, t: number)
 	local k = if c.t > a.t then suave(math.clamp((t - a.t) / (c.t - a.t), 0, 1)) else 1
 	return {
 		D = misturar(a.D, c.D, k), E = misturar(a.E, c.E, k), cintura = a.cintura + (c.cintura - a.cintura) * k,
-		peso = a.peso + (c.peso - a.peso) * k, aditivo = acao.aditivo == true,
+		peso = a.peso + (c.peso - a.peso) * k, aditivo = acao.aditivo == true, apontar = acao.apontar == true,
 	}
 end
 
@@ -133,6 +141,22 @@ local function emJunta(j: Motor6D, rot: CFrame): CFrame
 	local r0 = j.C0 - j.C0.Position
 	return r0:Inverse() * rot * r0
 end
+-- Rotação (no espaço do pai da junta) que leva o braço pendurado (-Y) a apontar para o ponto "alvo" do mundo.
+function Poses.apontar(paiCFrame: CFrame, c0: CFrame, alvo: Vector3): CFrame?
+	local ombro = (paiCFrame * c0).Position
+	local d = paiCFrame:VectorToObjectSpace(alvo - ombro)
+	if d.Magnitude < 0.5 then
+		return nil
+	end
+	d = d.Unit
+	local baixo = Vector3.new(0, -1, 0)
+	local eixo = baixo:Cross(d)
+	local cosA = math.clamp(baixo:Dot(d), -1, 1)
+	if eixo.Magnitude < 1e-4 then
+		return if cosA > 0 then CFrame.identity else CFrame.Angles(math.pi, 0, 0)
+	end
+	return CFrame.fromAxisAngle(eixo.Unit, math.acos(cosA))
+end
 local function escrever(j: Motor6D?, final: CFrame?, base: CFrame?)
 	if j and final then
 		j.Transform = final
@@ -159,6 +183,7 @@ local function quadroPersonagem(personagem: Model, agora: number)
 		local t = agora - acao.inicio
 		if t > Poses.ACOES[acao.nome].duracao then
 			ativos[personagem] = nil
+			acao = nil
 		else
 			q = Poses.quadro(acao.nome, t)
 		end
@@ -185,7 +210,19 @@ local function quadroPersonagem(personagem: Model, agora: number)
 		escrever(j, final, base)
 	end
 	local C = Poses.CARREGAR
-	junta(js.ombroD, if carregando then Poses.ombro(C.D, 1) else nil, q and q.D and Poses.ombro(q.D, 1))
+	-- Mira: o ombro direito vai da pose atual até apontar para o alvo, com o tranco somado em cima.
+	local ombroD = js.ombroD
+	local mira = if q and q.apontar and acao and acao.alvo and ombroD and ombroD.Part0
+		then Poses.apontar(ombroD.Part0.CFrame, ombroD.C0, acao.alvo)
+		else nil
+	if mira and ombroD and q then
+		local base = baseDe(ombroD)
+		local final = if carregando then emJunta(ombroD, Poses.ombro(C.D, 1)) else base
+		final = emJunta(ombroD, Poses.ombro(q.D, 1)) * final:Lerp(emJunta(ombroD, mira), q.peso)
+		escrever(ombroD, final, base)
+	else
+		junta(ombroD, if carregando then Poses.ombro(C.D, 1) else nil, q and q.D and Poses.ombro(q.D, 1))
+	end
 	junta(js.ombroE, if carregando then Poses.ombro(C.E, -1) else nil, q and q.E and Poses.ombro(q.E, -1))
 	junta(js.cotD, if carregando then Poses.cotovelo(C.D) else nil, q and q.D and Poses.cotovelo(q.D))
 	junta(js.cotE, if carregando then Poses.cotovelo(C.E) else nil, q and q.E and Poses.cotovelo(q.E))
@@ -224,13 +261,13 @@ local function ligar()
 	end)
 end
 
--- Começa uma ação no personagem (golpe, lancar, tiro, boneco).
-function Poses.tocar(personagem: Model?, nome: string)
+-- Começa uma ação no personagem (golpe, lancar, tiro, boneco). alvo: ponto do mundo para onde o braço aponta (tiro).
+function Poses.tocar(personagem: Model?, nome: string, alvo: Vector3?)
 	if not personagem or not Poses.ACOES[nome] then
 		return
 	end
 	ligar()
-	ativos[personagem] = { nome = nome, inicio = os.clock() }
+	ativos[personagem] = { nome = nome, inicio = os.clock(), alvo = if typeof(alvo) == "Vector3" then alvo else nil }
 end
 -- Liga o laço para quem carrega o Bob (atributo "Boneco" no personagem, posto pelo servidor).
 function Poses.iniciar()

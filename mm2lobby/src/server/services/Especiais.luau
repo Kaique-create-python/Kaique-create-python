@@ -318,77 +318,37 @@ function Especiais.iniciar(ctx)
 		local ponta = raiz:FindFirstChild("NarizPonta")
 		local origem = if ponta and ponta:IsA("Attachment") then ponta.WorldPosition else raiz.Position + raiz.CFrame.LookVector * 2
 		local direcao = (alvo :: Vector3) - origem
-		if direcao.Magnitude < 1 or direcao.Unit:Dot(raiz.CFrame.LookVector) < -0.2 then
+		-- Sem conferir se o alvo está "na frente": o cliente vira o corpo na hora do tiro e aqui a virada ainda não chegou.
+		if direcao.Magnitude < 1 then
 			direcao = raiz.CFrame.LookVector
 		end
 		direcao = direcao.Unit
+		local vel = direcao * E.velocidadeCenoura
 		som(raiz, Config.Sons.bonecoPop, 0.9, 60, 1 + math.random() * 0.15)
-		ctx.avisarTodos("bonecoTiro", { quem = player.UserId })
-
-		local cenoura = Modelos.cenoura()
-		local centro = cenoura.PrimaryPart :: BasePart
-		for _, p in cenoura:GetDescendants() do
-			if p:IsA("BasePart") then
-				p.CanCollide = false
-				p.CanQuery = false
-				p.CanTouch = false
-				if p ~= centro then
-					p.Anchored = false
-					p.Massless = true
-					local solda = Instance.new("WeldConstraint")
-					solda.Part0 = centro
-					solda.Part1 = p
-					solda.Parent = p
-				end
-			end
-		end
-		centro.Anchored = true
-		centro.CFrame = CFrame.lookAt(origem, origem + direcao)
-		cenoura.Parent = workspace
+		-- Todo mundo desenha a cenoura voando no próprio aparelho (de, vel); aqui só se acha o acerto.
+		ctx.avisarTodos("bonecoTiro", { quem = player.UserId, de = origem, vel = vel })
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = { c, cenoura }
-		local pos, vel = origem, direcao * E.velocidadeCenoura
+		params.FilterDescendantsInstances = { c }
+		local pos = origem
 		local percorrido = 0
 		local conexao: RBXScriptConnection
-		local function sumir(depois: number)
-			task.delay(depois, function()
-				cenoura:Destroy()
-			end)
-		end
 		conexao = RunService.Heartbeat:Connect(function(dt)
 			vel += Vector3.new(0, -E.quedaCenoura * dt, 0)
 			local passo = vel * dt
 			local r = workspace:Raycast(pos, passo, params)
 			if r then
 				conexao:Disconnect()
-				local fixo = CFrame.lookAt(r.Position, r.Position + vel) * CFrame.new(0, 0, 0.15)
-				centro.CFrame = fixo
-				ctx.avisarTodos("neve", { onde = r.Position, normal = r.Normal })
 				local atingido = jogadorDe(r.Instance)
 				if atingido and atingido ~= player and not atingido:GetAttribute("NaPartida") then
-					som(r.Instance, Config.Sons.bonecoNeve, 1, 70)
 					ctx.avisar(atingido, "bonecoAcerto", { direcao = vel.Unit, quem = player.DisplayName })
-					-- A cenoura fica espetada em quem levou.
-					centro.Anchored = false
-					centro.Massless = true
-					local solda = Instance.new("WeldConstraint")
-					solda.Part0 = r.Instance :: BasePart
-					solda.Part1 = centro
-					solda.Parent = centro
-					sumir(4)
-				else
-					som(centro, Config.Sons.bonecoChao, 2, 50)
-					sumir(3)
 				end
 				return
 			end
 			pos += passo
 			percorrido += passo.Magnitude
-			centro.CFrame = CFrame.lookAt(pos, pos + vel)
 			if percorrido > E.alcanceCenoura then
 				conexao:Disconnect()
-				cenoura:Destroy()
 			end
 		end)
 	end)
